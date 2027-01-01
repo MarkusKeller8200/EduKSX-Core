@@ -296,7 +296,7 @@ final class IdentReturnTest extends BesideIdentTestCase
         config(['eduksx.ident_reconciliation.per_account' => true]);
         $this->artisan('eduksx:ident-rueckweg', [...self::decision(), '--kuerzel' => 'ab'])->expectsOutputToContain('per_account')->assertFailed();
         $check = (new ReflectionProperty(AuthMode::class, 'switchCheck'))->getValue();
-        $this->assertNull($check('local'), 'ohne Rückweg bleibt der bisherige Notausgang');
+        $this->assertSame('exit_on_server', $check('local'), 'ohne Rückweg bleibt der Notausgang auf dem Server (AU4)');
         config(['eduksx.ident_reconciliation.per_account' => false]);
         $this->assertSame('organization_led', $check('local'));
         ReturnAccounts::$organizations = [];

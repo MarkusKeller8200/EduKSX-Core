@@ -54,7 +54,7 @@ final class AuthMode
     public const REMINDER_DAYS = 7;
 
     /** Feste Ereignisse im Sicherheitsprotokoll. */
-    public const EVENTS = ['auth.mode_changed', 'auth.mode_refused', 'breakglass.login', 'auth.grace_ended', 'account.deactivated', 'auth.local_login_linked'];
+    public const EVENTS = ['auth.mode_changed', 'auth.mode_refused', 'breakglass.login', 'auth.grace_ended', 'account.deactivated', 'auth.local_login_linked', 'auth.local_released'];
 
     /** Ersatz-Hash mit dem Hash-Verfahren des Moduls, damit die Antwortzeiten gleich bleiben (Auflage 6). */
     private static ?string $blindHash = null;
@@ -161,7 +161,7 @@ final class AuthMode
      * Modus wechseln (Admin in der Oberfläche des Moduls). Verlangt immer Verwaltungsrecht und frischen zweiten Faktor;
      * Richtung `federated`/`mixed` zusätzlich die Probeanmeldung desselben Kontos (höchstens 10 Minuten alt, einmalig)
      * und beide Notfallkonten bereit (NK1, {@see EmergencyAccess::ready()}). Zurück auf `local` geht nur, solange Ident keine
-     * Organisation führt, sonst mit `eduksx:ident-rueckweg` (AU4, #632). Wirft AuthModeRefused mit festem Grund.
+     * Organisation führt, sonst mit `eduksx:ident-rueckweg` (AU4, #632); in Modulen ohne diesen Weg nur auf dem Server (#645). Wirft AuthModeRefused mit festem Grund.
      */
     public static function switchTo(Request $request, string $mode, Authenticatable $admin): void
     {
@@ -194,6 +194,7 @@ final class AuthMode
                         throw AuthModeRefused::because($refusal);
                     }
                     self::store($mode, $provider, $mode === 'local' ? 'step_up' : 'probe');
+                    LocalExit::clear();   // Rückkehr nach dem Notausgang (AU4, #645)
                     if ($mode === 'local') {
                         PasskeyEnforcement::endForLocalMode($admin);
                     }
@@ -215,8 +216,14 @@ final class AuthMode
         event(new AuthModeChanged($from, $mode, self::graceEndsAt()));
     }
 
-    /** Notfall auf dem Server (`eduksx:anmeldemodus local`): nur zurück auf `local`, Konto muss bestehen. */
-    public static function switchToLocalByCommand(string $accountId): void
+    /**
+     * Notfall auf dem Server (`eduksx:anmeldemodus local`): nur zurück auf `local`, Konto muss bestehen. Kann das Modul den Rückweg von
+     * Ident je Organisation nicht gehen, braucht es dazu die Angaben nach AU4; der Wechsel sperrt dann Konten ({@see LocalExit}, #645).
+     *
+     * @param  array{reference: string, finding: string, since: string|null}|null  $exit  Entscheid der verantwortlichen Stelle, Feststellung des Betriebs, Beginn des Ausfalls (null: eingestellt); der Aufrufer hat sie geprüft
+     * @return int|null gesperrte Konten; null ohne Notausgang nach AU4
+     */
+    public static function switchToLocalByCommand(string $accountId, ?array $exit = null): ?int
     {
         $accounts = Federation::accounts();
         if ($accounts === null || $accounts->find($accountId) === null) {
@@ -226,15 +233,39 @@ final class AuthMode
         }
         $from = self::current();
         if ($from === 'local') {
-            return;
+            return null;
         }
-        $refusal = self::$switchCheck !== null ? (self::$switchCheck)('local') : null;
-        if ($refusal !== null) {
+        $refusal = self::localRefusal();
+        $exits = $refusal === 'exit_on_server' && $exit !== null && LocalExit::installed();
+        if ($refusal !== null && ! $exits) {
             self::log('auth.mode_refused', null, ['to' => 'local'], $refusal, new Actor('console'));
 
             throw AuthModeRefused::because($refusal);
         }
-        self::changeByCommand($from, 'local', ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null]);
+        $account = ['account' => Str::isUuid($accountId) ? strtolower($accountId) : null];
+        if (! $exits) {
+            self::changeByCommand($from, 'local', $account);
+
+            return null;
+        }
+
+        return DB::transaction(function () use ($from, $accounts, $account, $exit): int {
+            $held = LocalExit::hold($accounts);
+            self::changeByCommand($from, 'local', $account + ['reference' => $exit['reference'], 'finding' => $exit['finding'],
+                'cause' => $exit['since'] === null ? 'discontinued' : 'outage', 'since' => $exit['since'], 'held' => $held]);
+
+            return $held;
+        });
+    }
+
+    /**
+     * Was dem Weg zurück auf `local` im Weg steht; `exit_on_server`: nur der Notausgang mit Feststellung und Entscheid (#645).
+     *
+     * @internal
+     */
+    public static function localRefusal(): ?string
+    {
+        return self::$switchCheck !== null ? (self::$switchCheck)('local') : null;
     }
 
     /**
@@ -286,12 +317,13 @@ final class AuthMode
     }
 
     /**
-     * Darf sich das Konto nach dem Lösen von Ident lokal anmelden, weil seine Organisation zurückgekehrt und abgeglichen ist (AU4)?
+     * Darf sich das Konto nach dem Lösen von Ident lokal anmelden, weil seine Organisation zurückgekehrt und abgeglichen ist oder weil
+     * es nach dem Notausgang einzeln freigegeben ist (AU4, {@see LocalExit})?
      * Für {@see ManagesIdentityLinks::hasOtherLogin()}: Dort ist das Konto noch verknüpft.
      */
     public static function returnsToLocal(string $accountId): bool
     {
-        return self::returnStanding($accountId) === self::RETURN_DONE;
+        return self::returnStanding($accountId) === self::RETURN_DONE || LocalExit::released($accountId);
     }
 
     /**
@@ -317,7 +349,7 @@ final class AuthMode
     }
 
     /**
-     * Darf sich dieses Konto lokal anmelden? `local`: ja. `federated`: nur Notfallkonten. `mixed`: zusätzlich
+     * Darf sich dieses Konto lokal anmelden? `local`: ja, nach dem Notausgang ohne Rückweg erst nach der Freigabe ({@see LocalExit}). `federated`: nur Notfallkonten. `mixed`: zusätzlich
      * selbstregistrierte Externe ohne Verwaltungsrechte (Auflage 4) oder nur mit solchen, die ein Modul neben Ident
      * lokal führen darf ({@see ExternalPrivileges}, MX8), und Konten einer zurückgekehrten Organisation ({@see returned()}). Ein verknüpftes Konto nie, solange nach dem Wiedereintragen der
      * Adresse von Ident der Sperrstand noch nicht abgeglichen ist (MX21), und keines ausser Notfallkonten, solange die zurückgekehrte
@@ -336,7 +368,7 @@ final class AuthMode
             return false;
         }
         if ($mode === 'local') {
-            return true;
+            return ! LocalExit::blocksLocal((string) $account->getAuthIdentifier()) || ($accounts instanceof ModeAccounts && $accounts->isEmergency($account));
         }
         if (! $accounts instanceof ModeAccounts) {
             return false;
@@ -527,6 +559,26 @@ final class AuthMode
         }
 
         return $query->delete();
+    }
+
+    /**
+     * Gesperrte Konten nach dem Notausgang einzeln freigeben (AU4, #645), je Konto ein Eintrag.
+     *
+     * @internal `eduksx:anmeldemodus --freigeben`
+     *
+     * @param  list<string>  $accountIds
+     * @return list<string> nicht gesperrte Konten; dann ist keines freigegeben
+     */
+    public static function releaseHeld(array $accountIds, string $reference): array
+    {
+        return DB::transaction(function () use ($accountIds, $reference): array {
+            $missing = LocalExit::release($accountIds);
+            foreach ($missing === [] ? $accountIds : [] as $id) {
+                SecurityLog::step('auth.local_released', ['type' => 'account', 'id' => $id], 'ok', Federation::fixedOrganization(), ['reference' => $reference], 'command', new Actor('console'));
+            }
+
+            return $missing;
+        });
     }
 
     private static function graceDays(): int

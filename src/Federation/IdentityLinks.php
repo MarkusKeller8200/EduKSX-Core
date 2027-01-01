@@ -675,6 +675,7 @@ final class IdentityLinks
                 DB::table(self::BLOCKED_IDENTITIES)->where('account_id', $accountId)->delete();
             }
             LinkRequests::forgetAccount($accountId);
+            LocalExit::forgetAccount($accountId);
             if (self::blocksInstalled() && Schema::hasColumn(self::BLOCKS, 'released_to_id')) {
                 DB::table(self::BLOCKS)->where('released_to_id', $accountId)->update(['released_until' => null, 'released_to_id' => null]);
             }

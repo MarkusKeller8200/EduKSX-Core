@@ -404,6 +404,13 @@ final class DataClasses
             'reason' => DataClass::Internal,
             'changed_at' => DataClass::Internal,
         ],
+        'auth_local_holds' => [
+            'id' => DataClass::Internal,
+            'account_id' => DataClass::Internal,
+            'reason' => DataClass::Internal,
+            'held_at' => DataClass::Internal,
+            'released_at' => DataClass::Internal,
+        ],
         'auth_passkey_enforcement_changes' => [
             'id' => DataClass::Internal,
             'stage' => DataClass::Internal,

@@ -57,6 +57,7 @@ final class TableKinds
         'access_custom_roles' => TableKind::Organization,   // eigene Rollen der Schule (Etappe 2c)
         'access_manifest_releases' => TableKind::Organization,   // freigegebener Stand des Manifests je Organisation (Etappe 2c)
         'auth_mode_changes' => TableKind::Helper,       // Anmeldemodus (#189); nur anhängen, ohne Konto-ID
+        'auth_local_holds' => TableKind::Helper,        // gesperrte Konten nach dem Notausgang ohne Rückweg (#645)
         'auth_passkey_enforcement_changes' => TableKind::Helper,   // Stand der Passkey-Durchsetzung (#396); nur anhängen, ohne Konto-ID
         'auth_passkey_requirement_changes' => TableKind::Helper,   // Stand der Passkey-Pflicht für lokale Konten (#424); nur anhängen, ohne Konto-ID
         'account_passkey_states' => TableKind::Helper,  // Ausnahme oder Deaktivierung (#424): ohne Fremdschlüssel (Kontomodell im Modul), ohne Grund
