@@ -1,9 +1,12 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (116): Version 0.19.0: gemeinsame Bausteine für Module, Notausgang nach AU4, Rollenkonzept bis 1.73, Inhalt siehe (115). Zwei Migrationen.
+> **Bruch** für den Betrieb (#645). Durch automatische Tests belegt, nicht auf test ausprobiert. #422, #585 und #652 bis #654 stehen neu im Meilenstein 0.20.0.
+>
 > Stand 01.01.2027 (115): Alle freigegebenen Issues für 0.19.0 umgesetzt: Ereignisse senden (#591), Trennung der Organisationen im Modell (#592), Version anzeigen (#593),
 > Löschlauf (#595), Umzug nach PostgreSQL und Beenden aller Sitzungen (#596), Erscheinungsbild (#597), Testmail und SMTP-Regel (#598, #609), Testhost (#644),
 > Notausgang nach AU4 (#645). Rollenkonzept 1.73 (E126, F144). Zwei Migrationen. **Bruch** für den Betrieb (#645). Durch automatische Tests belegt, nicht auf
-> test ausprobiert. Offen: #422 (Fachperson), #585 (Versuche auf test), #652 bis #654 (`triage`). Nicht veröffentlicht.
+> test ausprobiert. Offen: #422 (Fachperson), #585 (Versuche auf test), #652 bis #654 (`triage`).
 >
 > Stand 01.01.2027 (114): Version 0.18.0: Passkey-Pflicht für Lernende, Protokoll gelöschter Schulen, Updates beim Selbst-Hosting, zweiter Faktor als Baustein,
 > Rollenkonzept bis 1.72, Inhalt siehe (113). Drei Migrationen. Kein Bruch. Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen
