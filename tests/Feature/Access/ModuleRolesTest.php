@@ -567,7 +567,7 @@ final class ModuleRolesTest extends BesideIdentTestCase
         // Suche und Blättern stehen nie in der Adresse
         $this->browser()->post(self::PATH, ['suche' => 'Eva', 'seite' => '2'])->assertOk()->assertSee('value="Eva"', false)->assertSee('Vorherige Personen');
         $this->assertSame([self::LED, 'Eva', 2], end($this->school->asked));
-        $this->assertStringNotContainsString('Eva', (string) json_encode(session()->all()));
+        $this->assertStringNotContainsString('Eva', (string) json_encode(session()->except(['_token'])));   // das zufällige Token kann «Eva» enthalten
 
         $this->people['review_pending'] = true;
         $this->browser()->get(self::PATH)->assertSee('warten auf die Sichtung')->assertDontSee('/vergeben"', false)->assertDontSee('/aussetzen"', false)->assertSee('/entziehen"', false);
