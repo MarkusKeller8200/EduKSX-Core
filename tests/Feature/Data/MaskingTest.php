@@ -47,15 +47,29 @@ final class MaskingTest extends TestCase
         $this->assertSame('192.0.2.10', $masked['ip'], 'Quell-Adresse bleibt im Zugriffsprotokoll (API C7).');
     }
 
-    /** #458 */
-    public function test_ausnahmen_im_kontext_werden_maskiert(): void
+    /** #458, #649 */
+    public function test_von_ausnahmen_im_kontext_bleiben_art_und_stelle(): void
     {
         $e = new RuntimeException('Konto x@example.org', 7, new LogicException('Tel. 044 123 45 67'));
         $masked = (new Masking)->array(['exception' => $e])['exception'];
 
-        $this->assertSame([RuntimeException::class, 'Konto '.Masking::MASK, 7], [$masked['class'], $masked['message'], $masked['code']]);
+        $this->assertSame(['class', 'code', 'file', 'previous'], array_keys($masked), 'ohne Text');
+        $this->assertSame([RuntimeException::class, 7], [$masked['class'], $masked['code']]);
         $this->assertStringEndsWith('MaskingTest.php:'.$e->getLine(), $masked['file']);
-        $this->assertSame([LogicException::class, 'Tel. '.Masking::MASK], [$masked['previous']['class'], $masked['previous']['message']]);
+        $this->assertSame([LogicException::class, 0], [$masked['previous']['class'], $masked['previous']['code']]);
+        $this->assertArrayNotHasKey('message', $masked['previous']);
+    }
+
+    public function test_text_von_ausnahmen_auf_wunsch_maskiert_und_gekuerzt(): void
+    {
+        $e = new RuntimeException("Konto  x@example.org\n".str_repeat('ä', 400), 7, new LogicException('Tel. 044 123 45 67'));
+        $masking = new Masking;
+        $masked = $masking->array(['exception' => $e], true)['exception'];
+
+        $this->assertStringStartsWith('Konto '.Masking::MASK.' ää', $masked['message']);
+        $this->assertSame(301, mb_strlen($masked['message']));
+        $this->assertSame('Tel. '.Masking::MASK, $masked['previous']['message']);
+        $this->assertArrayNotHasKey('message', $masking->array(['exception' => $e])['exception'], 'gilt nur für den einen Aufruf');
     }
 
     public function test_andere_objekte_gelangen_nicht_unveraendert_ins_protokoll(): void

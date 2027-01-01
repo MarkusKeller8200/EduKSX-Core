@@ -7,6 +7,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\OrganizationContext;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Settings\Settings;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Throwable;
 
@@ -112,6 +113,21 @@ final class OrganizationDebug
         $until = self::until($organizationId);
 
         return $until !== null && $until->isFuture();
+    }
+
+    /**
+     * Darf der Text einer Ausnahme ins Protokoll (#649)? Ohne die Tabelle fragt der Core die Einstellung nicht ab: In PostgreSQL
+     * bräche die gescheiterte Abfrage sonst eine laufende Transaktion des Moduls ab.
+     *
+     * @internal
+     */
+    public static function allowsExceptionText(): bool
+    {
+        try {
+            return OrganizationContext::current() !== null && Schema::hasTable((string) config('eduksx.settings.table', 'settings')) && self::active();
+        } catch (Throwable) {
+            return false;   // abgebrochene Transaktion oder Datenbank nicht erreichbar
+        }
     }
 
     public static function until(string $organizationId): ?CarbonImmutable

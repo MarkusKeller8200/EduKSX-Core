@@ -17,6 +17,9 @@ use Monolog\LogRecord;
  *
  *     'stderr' => [..., 'tap' => [\EduKSX\Core\Logging\UseEduksxFormat::class]],
  *
+ * Von einer Ausnahme stehen nur Klasse, Code, Datei und Zeile da (#649); ihr Text kommt maskiert und gekürzt dazu, solange
+ * befristetes Debug läuft. Eigene Meldungen des Moduls bleiben, sie nennen nie Namen oder Inhalte.
+ *
  * Felder: time (UTC, ISO 8601), level, message, module, request_id, trace_id, context. Der Betrieb sammelt die
  * Ausgabe von stdout/stderr bzw. per OTLP (Plattform 7.3a). Einträge unter der Stufe des Kanals kommen nur durch,
  * solange für die Organisation der Anfrage befristetes Debug läuft (OrganizationDebug, §5).
@@ -37,9 +40,11 @@ final class UseEduksxFormat
         $handlers = [];
         foreach ($monolog->getHandlers() as $handler) {
             if ($handler instanceof ProcessableHandlerInterface) {
-                // Reihenfolge: zuerst Felder ergänzen, dann maskieren (pushProcessor legt vorne an)
+                // Reihenfolge: Text von Ausnahmen aus der Meldung nehmen, Felder ergänzen, maskieren (pushProcessor legt vorne an).
+                // Nach dem Maskieren wäre die Meldung nicht mehr als Text der Ausnahme zu erkennen.
                 $handler->pushProcessor($mask);
                 $handler->pushProcessor(static fn (LogRecord $record): LogRecord => self::shape($record, $module));
+                $handler->pushProcessor(new OmitExceptionText);
             }
             if ($handler instanceof FormattableHandlerInterface) {
                 $handler->setFormatter(new JsonFormatter(JsonFormatter::BATCH_MODE_NEWLINES, true, true));
