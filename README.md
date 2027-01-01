@@ -102,6 +102,28 @@ Steckbriefs stehen in `config/eduksx.php` → `manifest` (Rollen, Scopes, abonni
 Health::register('ident', fn () => $ok ? HealthResult::ok() : HealthResult::fail('Ident nicht erreichbar.'));
 ```
 
+### Laufende Version anzeigen (#593)
+
+`Platform\AppVersion` liefert Version, Stufe und Build in allen Modulen gleich, nach dem Schema in
+[`docs/GITHUB-ABLAUF.md`](docs/GITHUB-ABLAUF.md) («Stufe in der Anwendung anzeigen»):
+
+```php
+AppVersion::current();   // ['version' => '1.4.0', 'stage' => 'stabil', 'build' => 'abcdef0']
+```
+
+| Umgebung | Bedeutung |
+| --- | --- |
+| `APP_STUFE` | `dev`, `beta`, `rc` oder `stabil`; fehlt sie oder ist sie unbekannt, gilt `dev` |
+| `APP_VERSION` | künftige Version aus dem Build (`X.Y.Z-dev.N`), nur auf `dev` angezeigt |
+| `APP_COMMIT` | Commit des Builds, angezeigt werden sieben Zeichen |
+
+Sonst gilt die Datei `VERSION`. Eine Vorabversion oder eine unbekannte Version läuft nie als `stabil`. Beim Start des Containers
+schreibt `php artisan eduksx:version-json` dieselben Werte nach `public/version.json`; daraus macht `@eduksx/ui` den Hinweis «Neue
+Version verfügbar».
+
+**Nicht im Core:** die Versionshinweise aus dem CHANGELOG und der Link auf den Quellcode. Nur Glossary und Codex zeigen sie an, mit
+eigener Darstellung; die Stufe «Developer» aus `git describe` (Glossary) ersetzt `APP_VERSION`.
+
 ### Mikrofon und Standort (#531, #562)
 
 Der Browser darf ab Werk auf keiner Seite nach Mikrofon oder Standort fragen. Ein Modul öffnet einzelne Seiten, mit dem Pfad oder
