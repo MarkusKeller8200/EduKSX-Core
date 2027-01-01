@@ -19,6 +19,7 @@ use EduKSX\Core\Service\ServicePlatformRoleEnding;
 use EduKSX\Core\Service\ServicePlatformRoles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -39,7 +40,7 @@ final class PlatformCutoverTest extends BesideIdentTestCase
     {
         parent::setUp();
         Mail::fake();
-        config(['eduksx.commands.contact' => self::CONTACT]);
+        config(['eduksx.commands.contact' => self::CONTACT, 'mail.default' => 'smtp']);
         IdentTransitions::connect();   // Beginn 23.12.2026, Stichtag spätestens 22.01.2027
     }
 
@@ -107,6 +108,20 @@ final class PlatformCutoverTest extends BesideIdentTestCase
             && str_contains($mail->render(), 'bis 22.01.2027, 09:00 Uhr'));
         self::mode('mixed');
         self::at('2027-01-14T08:00:00Z');
+        $this->assertFalse(PlatformCutover::remind());
+    }
+
+    /** #672: Gibt der Versandweg nichts hinaus, gilt die Meldung als nicht gesendet; der nächste Lauf am selben Tag versucht es nochmals. */
+    public function test_warning_without_mail_delivery_is_tried_again(): void
+    {
+        self::platformRole(self::ADMIN, 'platform_admin');
+        self::at('2027-01-12T08:00:00Z');
+        config(['mail.default' => 'log']);
+        Log::spy();
+        $this->assertFalse(PlatformCutover::remind());
+        Log::shouldHaveReceived('warning')->with('eduksx.platform_cutover.notice_missing', ['kind' => 'due', 'count' => 1])->once();   // @phpstan-ignore staticMethod.notFound
+        config(['mail.default' => 'smtp']);
+        $this->assertTrue(PlatformCutover::remind());
         $this->assertFalse(PlatformCutover::remind());
     }
 
