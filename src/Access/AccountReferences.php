@@ -56,6 +56,7 @@ final class AccountReferences
         'access_role_proposals' => ['subject', 'decided_by_id', 'created_by_id', 'updated_by_id'],
         'access_emergency_grants' => ['subject', 'reviewed_by_id', 'created_by_id', 'updated_by_id'],
         'access_platform_audit_requests' => ['requested_by'],
+        'access_closed_audit_requests' => ['requested_by'],
         'access_platform_cutover_marks' => ['account_id'],
         'command_requests' => ['account'],
         'role_requests' => ['target_user_id', 'requested_by_id', 'decided_by_id'],
@@ -171,9 +172,10 @@ final class AccountReferences
             $ended += self::match(DB::table('role_requests'), 'target_user_id', $id, $exact)->where('status', 'pending')
                 ->update(['status' => 'expired', 'decided_at' => $now, 'updated_at' => $now]);
         }
-        if (in_array('access_platform_audit_requests', $tables, true)) {
-            $ended += self::match(DB::table('access_platform_audit_requests'), 'account', $id, $exact)->delete()
-                + self::match(DB::table('access_platform_audit_requests'), 'requested_by', $id, $exact)->delete();
+        foreach (['access_platform_audit_requests', 'access_closed_audit_requests'] as $requests) {
+            if (in_array($requests, $tables, true)) {
+                $ended += self::match(DB::table($requests), 'account', $id, $exact)->delete() + self::match(DB::table($requests), 'requested_by', $id, $exact)->delete();
+            }
         }
         if (in_array('access_platform_cutover_marks', $tables, true)) {
             $ended += self::match(DB::table('access_platform_cutover_marks'), 'account_id', $id, $exact)->delete();

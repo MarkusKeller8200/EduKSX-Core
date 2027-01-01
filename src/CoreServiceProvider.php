@@ -10,6 +10,7 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\AccountReferences;
 use EduKSX\Core\Access\AssignmentDesk;
 use EduKSX\Core\Access\AuditHolds;
+use EduKSX\Core\Access\AuditSuccession;
 use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\EmergencyAccess;
 use EduKSX\Core\Access\EmergencyGrants;
@@ -76,6 +77,7 @@ use EduKSX\Core\Console\RoleRequestsCommand;
 use EduKSX\Core\Console\RolesMatrixCommand;
 use EduKSX\Core\Console\RoleTakeoverCommand;
 use EduKSX\Core\Console\RowSecurityCommand;
+use EduKSX\Core\Console\SchoolAuditCommand;
 use EduKSX\Core\Console\SecondFactorCommand;
 use EduKSX\Core\Console\SecurityLogCommand;
 use EduKSX\Core\Database\CacheTable;
@@ -139,6 +141,7 @@ use EduKSX\Core\Mail\Transport\ConnectionTransport;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
+use EduKSX\Core\Security\ClosedAudits;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityHolds;
 use EduKSX\Core\Security\SecurityLog;
@@ -242,10 +245,12 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
         // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
+        ClosedAudits::servicesUsing(ServiceAccessLog::forgetOrganization(...));
         SecurityLog::forgetting(StudentPasskeys::forgetAccount(...), 'student-passkeys');
         Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
             if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {
                 StudentPasskeys::forgetOrganization($event->data['organization_id']);
+                ClosedAudits::close($event->data['organization_id']);   // ab jetzt liest niemand ihr Protokoll (AI8, #437)
             }
         });
         Passkeys::deviceBoundUsing(function (string $accountId): bool {   // PL5
@@ -289,7 +294,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -348,7 +353,7 @@ final class CoreServiceProvider extends ServiceProvider
                 }
                 // Auskunft zu zweit (RO16 PP6, Auflage G3): Vorgänge nach 24 Stunden löschen
                 if (rescue(fn (): bool => Schema::hasTable(PlatformAudit::REQUESTS), false, false)) {
-                    $schedule->call(fn () => PlatformAudit::prune())->hourlyAt(25)->name('eduksx-platform-audit-requests');
+                    $schedule->call(fn () => PlatformAudit::prune() + AuditSuccession::prune())->hourlyAt(25)->name('eduksx-platform-audit-requests');
                 }
                 // Einladung und Registrierung (#354): Verfall und Aufräumen, nur mit Tabelle (RG6)
                 if (AccountRequests::installed()) {

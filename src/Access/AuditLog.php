@@ -8,6 +8,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Module;
 use EduKSX\Core\Security\AuditPurpose;
+use EduKSX\Core\Security\ClosedAudits;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\SecurityLogReader;
 use EduKSX\Core\Security\ServiceAuditReader;
@@ -197,7 +198,7 @@ final class AuditLog
         }
         [$organizationId, $actor, $by] = self::authorize($organizationId, $by, AccessAdministration::AUDIT_EXPORT, 'access.audit.exported', null);
         $result = ServiceAuditReader::all($organizationId, $purpose, $filter);
-        $rows = array_map(fn (array $e): array => [$e['occurred_at'], $e['service'], $e['action'], implode(' ', $e['scopes']), $e['result'], $e['count'] === null ? '' : (string) $e['count'], $e['bulk'] ? 'ja' : '', $e['event_id']], $result['entries']);
+        $rows = self::serviceRows($result['entries']);
         SecurityLog::step('access.audit.exported', null, 'ok', $organizationId, [...self::by($by), ...$purpose->details(), 'source' => 'services', 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
 
         return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => gmdate('Y-m-d\TH:i:s\Z')];
@@ -295,6 +296,8 @@ final class AuditLog
     }
 
     /**
+     * @internal auch für {@see AuditSuccession}
+     *
      * Feste Rechte des Core prüfen (RO16, PP1–PP5): Schalter (PP12), Zweck und Geschäftsnummer (PP2), Funktionstrennung
      * mit Karenz je Konto (PP5, E47), dann das Recht über {@see AccessCheck::decidePlatformAudit()} (Person, frischer
      * zweiter Faktor, Rolle {@see PlatformAudit::ROLE}). Jede Ablehnung steht ohne Organisation und ohne die
@@ -303,7 +306,7 @@ final class AuditLog
      * @param  array{type: string, id: string}|null  $target
      * @return array{0: Actor, 1: string}
      */
-    private static function authorizePlatform(PlatformClaim $claim, string $right, string $action, ?array $target, string $purpose, string $case): array
+    public static function authorizePlatform(PlatformClaim $claim, string $right, string $action, ?array $target, string $purpose, string $case): array
     {
         if (! SecurityLog::installed()) {
             throw new LogicException('Protokoll: Das Sicherheitsprotokoll ist nicht eingerichtet.');
@@ -378,10 +381,28 @@ final class AuditLog
     }
 
     /**
-     * @param  list<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>  $entries
+     * @param  iterable<array{event_id: string, occurred_at: string, action: string, service: string, scopes: list<string>, result: string, count: int|null, bulk: bool}>  $entries
      * @return list<list<string>>
+     *
+     * @internal
      */
-    private static function rows(array $entries): array
+    public static function serviceRows(iterable $entries): array
+    {
+        $rows = [];
+        foreach ($entries as $e) {
+            $rows[] = [$e['occurred_at'], $e['service'], $e['action'], implode(' ', $e['scopes']), $e['result'], $e['count'] === null ? '' : (string) $e['count'], $e['bulk'] ? 'ja' : '', $e['event_id']];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param  iterable<array{event_id: string, occurred_at: string, action: string, category: string, actor_type: string, actor_id: string|null, target_type: string|null, target_id: string|null, result: string|null, reason: string|null, details: array<array-key, mixed>}>  $entries
+     * @return list<list<string>>
+     *
+     * @internal
+     */
+    public static function rows(iterable $entries): array
     {
         $rows = [];
         foreach ($entries as $entry) {
@@ -413,6 +434,9 @@ final class AuditLog
             throw new AssignmentRefused(['Organisation oder handelndes Konto fehlt.']);
         }
         $organizationId = strtolower($organizationId);
+        if (ClosedAudits::isClosed($organizationId)) {
+            throw new AssignmentRefused(['Das Protokoll dieser Organisation ist geschlossen: Sie ist gelöscht (AI8).']);
+        }
         $actor = new Actor('user', Str::isUuid($by) ? $by : null);
         $whole = new Assignment(Assignment::PERSON, $by, $organizationId, null, [], ['organization' => $organizationId], new DateTimeImmutable('@0'));
         if (GrantAuthority::problems($right, Assignments::own($organizationId, $by), $whole, Module::key()) !== []) {

@@ -4,6 +4,7 @@ namespace EduKSX\Core\Security;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Generator;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -96,6 +97,20 @@ final class ServiceAuditReader
     }
 
     /**
+     * Alle Zugriffe einer Organisation ohne Obergrenze, älteste zuerst, für die Herausgabe nach ihrer Löschung (AI8).
+     *
+     * @return Generator<int, array{event_id: string, occurred_at: string, action: string, service: string, scopes: list<string>, result: string, count: int|null, bulk: bool}>
+     *
+     * @internal
+     */
+    public static function whole(string $organizationId): Generator
+    {
+        foreach (self::query($organizationId, [])->lazyById(1000)->chunk(1000) as $rows) {
+            yield from self::entries($rows->all());
+        }
+    }
+
+    /**
      * Zugriffe von Diensten auf einen bestimmten Datensatz (#299). `bulk`: Massenabrufe, in denen er enthalten sein kann; sie nennen nur
      * Auswahl und Anzahl.
      *
@@ -123,6 +138,7 @@ final class ServiceAuditReader
         if (array_diff(array_keys($filter), ['sensitive', 'from', 'to']) !== []) {
             throw new InvalidArgumentException('Protokoll der Servicekonten: unbekannter Filter.');
         }
+        ClosedAudits::assertReadable($organizationId);
         $query = DB::table(self::table())->where('organization_id', strtolower($organizationId))
             ->whereIn('action', ($filter['sensitive'] ?? false) === true ? self::SENSITIVE : self::ACTIONS);
         foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
