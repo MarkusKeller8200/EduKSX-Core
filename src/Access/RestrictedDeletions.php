@@ -115,6 +115,41 @@ final class RestrictedDeletions
     }
 
     /**
+     * Wie {@see check()}, aber nur lesen: für die Vorschau eines Löschlaufs (#595). Nie die Grundlage für ein Löschen.
+     *
+     * @param  string|null  $asOf  Stichtag (JJJJ-MM-TT, UTC); null: heute
+     */
+    public static function preview(string $organizationId, string $resource, string $recordId, string $dueOn, ?string $asOf = null): DeletionWait
+    {
+        if (! self::installed()) {
+            throw new LogicException('Löschung bei eingeschränkter Bearbeitung: Die Tabelle fehlt (php artisan vendor:publish --tag=eduksx-processing-restriction-migrations, dann migrate).');
+        }
+        if (! Str::isUuid($organizationId) || ! self::isDate($dueOn) || ! ProcessingRestrictions::validRecord($resource, $recordId)) {
+            throw new InvalidArgumentException('Löschung bei eingeschränkter Bearbeitung: Organisation, Ressource, technische ID und der Tag des Fristablaufs sind Pflicht.');
+        }
+        $today = $asOf ?? CarbonImmutable::now('UTC')->toDateString();
+        $same = fn (string $table) => DB::table($table)->where('organization_id', strtolower($organizationId))->where('resource', $resource)
+            ->whereIn('record_id', array_values(array_unique([$recordId, strtolower($recordId), strtoupper($recordId)])))->first();
+        if ($same(ProcessingRestrictions::TABLE) !== null) {
+            return new DeletionWait(true, DeletionWait::RESTRICTED);
+        }
+        $grace = $same(self::TABLE);
+        if ($grace === null) {
+            return new DeletionWait(false);
+        }
+        $ends = is_string($grace->ends_on) ? substr($grace->ends_on, 0, 10) : null;
+        if ($ends === null) {
+            $lifted = substr((string) $grace->lifted_on, 0, 10);
+            if ($dueOn > $lifted) {
+                return new DeletionWait(false);
+            }
+            $ends = CarbonImmutable::parse($lifted, 'UTC')->addDays((int) $grace->remaining_days)->toDateString();
+        }
+
+        return $today <= $ends ? new DeletionWait(true, DeletionWait::GRACE, self::dayAfter($ends)) : new DeletionWait(false);
+    }
+
+    /**
      * Prüfung vor einer neuen Einschränkung: Nach Fristablauf braucht sie eine neue Geschäftsnummer (EB6 c) und eine nahe Überprüfung (e).
      *
      * @internal für {@see ProcessingRestrictions}

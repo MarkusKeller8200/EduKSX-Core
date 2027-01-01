@@ -80,6 +80,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich) |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
+| Löschlauf (#595) | `eduksx.retention.enabled`, Arten mit `RetentionRun::register()` | keine | Zeitplan `eduksx-retention` (täglich) |
 | Senden von S4-Ereignissen (#591) | `eduksx.outbox.enabled` mit Empfängern | `eduksx-outbox-migrations` | Zeitplan `eduksx-outbox`, `eduksx-outbox-prune` |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 | Passkeys (im Aufbau, #351) | Paket `web-auth/webauthn-lib` ab 5.3.18 installieren (optional, `suggest`), Herkunft unter `eduksx.auth.passkeys` | `eduksx-passkey-migrations` | nichts von selbst: das Modul ruft `Auth\Passkeys` aus eigenen Routen auf (Optionen als JSON an den Browser, Antwort zurück), setzt vor der Anmeldung die Organisation des Kontos für das Sicherheitsprotokoll (`OrganizationContext::set()` in `$active` bei `login()` und vor `verifySecondFactor()`) und löscht die Passkeys mit dem Konto (`Passkeys::forgetAccount`) |
@@ -1062,6 +1063,32 @@ $this->assertProcessingRestrictionOrderConforms(
   `review_escalated`) und die Übersicht des Schulpräsidiums (`authority_viewed`) 12 Monate (`security`).
   `access.processing.removed` nennt nur Einschränkung und Ressource, nicht den gelöschten Datensatz. Datensätze nur mit
   technischer ID (UUID oder Zahl), Geschäftsnummern mit mindestens einer Ziffer.
+
+### Löschlauf nach Fristen (#595)
+
+Arten, Fristen und fachliche Sperren bestimmt das Modul, den Ablauf der Core:
+
+```php
+final class LeftPupils extends RetentionCategory      // key(), label(), deadline(), resource(), due(), delete(), bei Bedarf held()
+
+// ServiceProvider::boot()
+RetentionRun::register(new LeftPupils);
+RetentionRun::organizationsUsing(fn (): array => School::query()->pluck('id')->all());
+```
+
+```bash
+php artisan eduksx:loeschlauf --vorschau --tage=30   # zählt nur: jetzt fällig und in den nächsten 30 Tagen
+php artisan eduksx:loeschlauf                        # löscht; täglich im Zeitplan mit eduksx.retention.enabled
+```
+
+- Vorschau und Lauf gehen denselben Weg, nennen also dieselben Zahlen. Die Vorschau schreibt und protokolliert nichts.
+- Gesperrte Datensätze bleiben: zuerst die fachliche Sperre, dann die [eingeschränkte Bearbeitung](#eingeschränkte-bearbeitung) mit
+  ihrer Nachfrist. Fehlt deren Tabelle, löscht der Lauf nichts.
+- Jeder Datensatz hat eine eigene Transaktion. Ein Fehler hält weder andere Datensätze noch andere Arten auf; der Befehl endet dann mit
+  einem Fehlercode.
+- Nachweis im Sicherheitsprotokoll: `retention.deleted` mit Art und Anzahl je Organisation, `retention.failed` mit der Klasse des Fehlers,
+  `retention.run` mit den Summen. Was wartet, steht nur als Summe über alle Arten.
+- `eduksx.retention.paused`: Arten, die der Lauf nur zählt, z. B. solange die Frist nicht bestätigt ist.
 
 ### Mail-Protokoll
 

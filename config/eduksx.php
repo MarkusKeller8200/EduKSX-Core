@@ -512,6 +512,15 @@ return [
     'api_paths' => ['api/*'],
 
     /*
+    | Löschlauf nach Fristen (#595): Arten meldet das Modul mit `Retention\RetentionRun::register()` an, der Befehl `eduksx:loeschlauf`
+    | läuft dann täglich. `paused`: Schlüssel der Arten, die nur gezählt werden, z. B. solange eine Frist nicht bestätigt ist.
+    */
+    'retention' => [
+        'enabled' => false,
+        'paused' => [],
+    ],
+
+    /*
     | Einstellungen und Feature-Schalter (KONZEPT-STACK ST5): Schlüssel → Definition mit type (bool, int, choice, text,
     | email, url, secret), label, default, group, hint, min, max, unit, options, env. Ist die Umgebungsvariable `env`
     | gesetzt, gilt ihr Wert und die Einstellung ist in der Administration gesperrt.
