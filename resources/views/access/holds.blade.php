@@ -126,9 +126,10 @@
             </p>
             <p>
                 <label for="von">{{ __('eduksx::access.audit_from') }}</label>
-                <input type="date" id="von" name="von">
+                <input type="date" id="von" name="von" aria-describedby="tage-hinweis">
                 <label for="bis">{{ __('eduksx::access.audit_to') }}</label>
-                <input type="date" id="bis" name="bis">
+                <input type="date" id="bis" name="bis" aria-describedby="tage-hinweis">
+                <span id="tage-hinweis">{{ __('eduksx::access.audit_days') }}</span>
             </p>
         </fieldset>
         <p>

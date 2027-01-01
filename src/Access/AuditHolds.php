@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Module;
@@ -687,14 +688,9 @@ final class AuditHolds
         if (is_array($target) && is_string($target['type'] ?? null) && is_string($target['id'] ?? null)) {
             $select['target'] = ['type' => $target['type'], 'id' => $target['id']];
         }
-        if (is_string($payload['from'] ?? null)) {
-            $select['from'] = new DateTimeImmutable($payload['from'].'T00:00:00Z');
-        }
-        if (is_string($payload['to'] ?? null)) {
-            $select['to'] = new DateTimeImmutable($payload['to'].'T23:59:59Z');
-        }
 
-        return $select;
+        // Tage der Schule, nicht UTC (#669); ein bestätigter Halt behält die Einträge, die er erfasst hat
+        return $select + Days::period(self::text($payload, 'from'), self::text($payload, 'to'));
     }
 
     /** @param  array<array-key, mixed>  $payload */

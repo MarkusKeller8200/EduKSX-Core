@@ -220,6 +220,7 @@ return [
     'audit_result_failed' => 'Échoué',
     'audit_from' => 'Du',
     'audit_to' => 'Au',
+    'audit_days' => 'Jours entiers à l’heure locale de l’école, « Au » inclus. Les heures des listes sont en UTC.',
     'audit_show' => 'Afficher',
     'audit_none' => 'Aucune entrée.',
     'audit_caption' => 'Entrées du journal de sécurité, page :page',

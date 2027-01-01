@@ -220,6 +220,7 @@ return [
     'audit_result_failed' => 'Fallito',
     'audit_from' => 'Dal',
     'audit_to' => 'Al',
+    'audit_days' => 'Giorni interi nell’ora locale della scuola, «Al» incluso. Gli orari negli elenchi sono in UTC.',
     'audit_show' => 'Mostrare',
     'audit_none' => 'Nessuna voce.',
     'audit_caption' => 'Voci del registro di sicurezza, pagina :page',

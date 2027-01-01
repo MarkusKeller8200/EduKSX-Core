@@ -220,6 +220,7 @@ return [
     'audit_result_failed' => 'Failed',
     'audit_from' => 'From',
     'audit_to' => 'To',
+    'audit_days' => 'Whole days in the school’s local time, “To” included. Times in the lists are in UTC.',
     'audit_show' => 'Show',
     'audit_none' => 'No entries.',
     'audit_caption' => 'Security log entries, page :page',

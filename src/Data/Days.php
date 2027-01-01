@@ -52,6 +52,29 @@ final class Days
         return $day === null || $day === '' ? null : self::utc(self::start($day)->addDay());
     }
 
+    /**
+     * Zeitraum «von … bis und mit …» für einen Filter (#669): ganze Tage in der Zeitzone der Schule, als Zeitpunkte in UTC. Beide
+     * Grenzen gehören dazu (`>=` und `<=`, auf die Sekunde). Anders als bei {@see from()} beginnt auch heute um Mitternacht.
+     *
+     *     $filter = Days::period($request->input('von'), $request->input('bis'));
+     *
+     * @return array{from?: DateTimeImmutable, to?: DateTimeImmutable} ohne Tag fehlt die Grenze
+     *
+     * @throws ProblemException 422 `invalid_date`
+     */
+    public static function period(?string $from, ?string $to): array
+    {
+        $period = [];
+        if ($from !== null && $from !== '') {
+            $period['from'] = self::utc(self::start($from));
+        }
+        if ($to !== null && $to !== '') {
+            $period['to'] = self::utc(self::start($to)->addDay()->subSecond());
+        }
+
+        return $period;
+    }
+
     /** Tag, an dem etwas begann. */
     public static function of(?DateTimeInterface $time): ?string
     {

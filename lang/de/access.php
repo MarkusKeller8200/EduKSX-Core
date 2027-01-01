@@ -220,6 +220,7 @@ return [
     'audit_result_failed' => 'Gescheitert',
     'audit_from' => 'Von',
     'audit_to' => 'Bis',
+    'audit_days' => 'Ganze Tage in der Ortszeit der Schule, «Bis» gehört dazu. Zeitpunkte in den Listen stehen in UTC.',
     'audit_show' => 'Anzeigen',
     'audit_none' => 'Keine Einträge.',
     'audit_caption' => 'Einträge des Sicherheitsprotokolls, Seite :page',

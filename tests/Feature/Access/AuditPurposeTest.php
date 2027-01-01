@@ -194,6 +194,24 @@ final class AuditPurposeTest extends TestCase
         }
     }
 
+    /** #669: Der Filter zählt Tage der Schule. 22:30 Uhr UTC am 30.07. ist 00:30 Uhr am 31.07. */
+    public function test_filter_counts_local_days(): void
+    {
+        foreach (['2026-07-30T21:30:00Z' => 'abend', '2026-07-30T22:30:00Z' => 'nacht', '2026-07-31T21:59:59Z' => 'tagesende', '2026-07-31T22:00:00Z' => 'folgetag'] as $time => $name) {
+            $this->travelTo(CarbonImmutable::parse($time));
+            CarbonImmutable::setTestNow(CarbonImmutable::parse($time));
+            self::service('service.access', ['service' => 'dienst-'.$name, 'scopes' => ['demo:terms.read']]);
+            SecurityLog::step('demo.'.$name, null, 'ok', self::ORG, [], null, new Actor('system'));
+        }
+        $this->travelTo(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-18T08:00:00Z'));
+        $this->choose();
+        $this->get('/rechte/protokoll?aktion=demo.&von=2026-07-31&bis=2026-07-31', self::as('konto-9'))->assertOk()
+            ->assertSee('demo.nacht')->assertSee('demo.tagesende')->assertDontSee('demo.abend')->assertDontSee('demo.folgetag')->assertSee('Ganze Tage in der Ortszeit der Schule');
+        $this->get('/rechte/protokoll/dienste?von=2026-07-31&bis=2026-07-31', self::as('konto-9'))->assertOk()
+            ->assertSee('dienst-nacht')->assertSee('dienst-tagesende')->assertDontSee('dienst-abend')->assertDontSee('dienst-folgetag');
+    }
+
     public function test_disclosure_for_a_record_names_accesses_without_content_or_person(): void
     {
         $person = '0193a1b2-0000-7000-8000-00000000a777';

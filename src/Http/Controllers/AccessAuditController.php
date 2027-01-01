@@ -10,6 +10,7 @@ use EduKSX\Core\Access\AuditLog;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Data\Days;
 use EduKSX\Core\Security\AuditPurpose;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Security\ServiceAuditReader;
@@ -267,14 +268,12 @@ final class AccessAuditController
                 $filter[$key] = $query[$field] = $input[$field];
             }
         }
-        if (isset($input['von']) && is_string($input['von'])) {
-            $filter['from'] = new DateTimeImmutable($input['von'].'T00:00:00Z');
-            $query['von'] = $input['von'];
+        foreach (['von', 'bis'] as $field) {
+            if (isset($input[$field]) && is_string($input[$field])) {
+                $query[$field] = $input[$field];
+            }
         }
-        if (isset($input['bis']) && is_string($input['bis'])) {
-            $filter['to'] = new DateTimeImmutable($input['bis'].'T23:59:59Z');
-            $query['bis'] = $input['bis'];
-        }
+        $filter += Days::period($query['von'] ?? null, $query['bis'] ?? null);   // Tage der Schule, nicht UTC (#669)
 
         return ['filter' => $filter, 'query' => $query];
     }

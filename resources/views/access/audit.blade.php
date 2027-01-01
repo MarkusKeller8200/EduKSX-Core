@@ -27,9 +27,10 @@
             </p>
             <p>
                 <label for="von">{{ __('eduksx::access.audit_from') }}</label>
-                <input type="date" id="von" name="von" value="{{ $query['von'] ?? '' }}">
+                <input type="date" id="von" name="von" aria-describedby="tage-hinweis" value="{{ $query['von'] ?? '' }}">
                 <label for="bis">{{ __('eduksx::access.audit_to') }}</label>
-                <input type="date" id="bis" name="bis" value="{{ $query['bis'] ?? '' }}">
+                <input type="date" id="bis" name="bis" aria-describedby="tage-hinweis" value="{{ $query['bis'] ?? '' }}">
+                <span id="tage-hinweis">{{ __('eduksx::access.audit_days') }}</span>
             </p>
             <button type="submit">{{ __('eduksx::access.audit_show') }}</button>
         </fieldset>

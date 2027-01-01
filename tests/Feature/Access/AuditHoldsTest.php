@@ -159,6 +159,23 @@ final class AuditHoldsTest extends TestCase
     }
 
     /** HI6 (#320, E102): Hat ausser der antragstellenden Person niemand das Recht, bestätigt das Schulpräsidium – mit frischem zweitem Faktor, nie bei einem Entzug in den letzten 30 Tagen. */
+    /** #669: «bis und mit 31.07.» umfasst den ganzen Tag in der Zeit der Schule. */
+    public function test_period_of_a_hold_counts_local_days(): void
+    {
+        $now = CarbonImmutable::now();
+        $ids = [];
+        foreach (['2026-07-30T21:30:00Z', '2026-07-30T22:30:00Z', '2026-07-31T21:59:59Z', '2026-07-31T22:00:00Z'] as $time) {
+            CarbonImmutable::setTestNow(CarbonImmutable::parse($time));
+            $this->travelTo(CarbonImmutable::parse($time));
+            SecurityLog::step('demo.step', null, 'ok', self::ORG, [], null, new Actor('user', self::PERSON));
+            $ids[] = (int) DB::table('security_events')->max('id');
+        }
+        CarbonImmutable::setTestNow($now);
+        $this->travelTo($now);
+        $hold = AuditHolds::confirm(self::ORG, AuditHolds::request(self::ORG, 'konto-9', AuditHolds::PLACE, ['from' => '2026-07-31', 'to' => '2026-07-31'] + self::place()), 'konto-10');
+        $this->assertSame([$ids[1], $ids[2]], DB::table('security_hold_entries')->where('security_hold_id', $hold)->orderBy('security_event_id')->pluck('security_event_id')->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
     public function test_approving_authority_confirms_when_nobody_else_holds_the_right(): void
     {
         self::role('konto-30', 'board.president');
