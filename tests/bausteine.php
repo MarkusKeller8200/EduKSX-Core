@@ -28,7 +28,7 @@ return [
         'angebot' => ['titel' => 'Rechte und Rollen', 'gruppe' => 'zugang', 'pflicht' => 'pflicht', 'text' => 'Rollen bündeln Rechte, geprüft wird immer das Recht. Die Matrix zeigt, wer was darf.', 'grundlage' => 'Modulvorlage MV1', 'test_ui' => 'core-rechte']],
     'Accounts' => ['schicht' => 'fach', 'kurz' => 'Einladung, Registrierung, Freigabe', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #354
         'angebot' => ['titel' => 'Konten', 'gruppe' => 'zugang', 'pflicht' => 'freiwillig', 'text' => 'Personen einladen, Registrierungen annehmen und Konten freigeben. Wer die Selbstregistrierung öffnet, muss den Spam-Schutz einschalten.', 'grundlage' => 'Konzept Anmeldung §3b', 'test_ui' => 'core-konten']],
-    'Auth' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung, Step-up, Passkeys, Domains', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 73, // Ziel 80 %
+    'Auth' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung, Step-up, Passkeys, Domains', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => 75, // Ziel 80 %
         'angebot' => ['titel' => 'Anmeldung', 'gruppe' => 'zugang', 'pflicht' => 'bedingt', 'wenn' => 'sich Personen anmelden', 'text' => 'Anmelden mit Passwort und zweitem Faktor, mit Passkey oder über das Schulkonto. Heikle Aktionen verlangen eine frische Bestätigung. Passkey und Schulkonto sind im Aufbau.', 'grundlage' => 'Konzept Anmeldung', 'test_ui' => 'core-anmeldung']],
     'Federation' => ['schicht' => 'dienste', 'kurz' => 'Anmeldung über OIDC (im Aufbau)', 'suiten' => ['unit', 'feature'], 'abdeckung' => 90, 'msi' => null, // msi nach dem ersten Nachtlauf festlegen
         'angebot' => ['teil_von' => 'Auth']],

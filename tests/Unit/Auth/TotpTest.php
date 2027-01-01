@@ -41,4 +41,31 @@ final class TotpTest extends TestCase
         $this->assertNull(Totp::verify($secret, $code, $step, $time));            // schon verwendet
         $this->assertNull(Totp::verify($secret, '12345', null, $time));           // falsches Format
     }
+
+    /** #662: genau eine Periode vor und nach, nie weiter; ein verwendeter Code sperrt nur sich und frühere. */
+    public function test_window_is_exactly_one_period(): void
+    {
+        $secret = Totp::base32Encode(self::RFC_SECRET);
+        $time = 1111111110;
+        $now = intdiv($time, 30);
+        foreach ([-2 => null, -1 => $now - 1, 0 => $now, 1 => $now + 1, 2 => null] as $offset => $expected) {
+            $this->assertSame($expected, Totp::verify($secret, Totp::code($secret, $time + $offset * 30), null, $time), "Abstand {$offset}");
+        }
+        $this->assertSame($now + 1, Totp::verify($secret, Totp::code($secret, $time + 30), $now, $time), 'der nächste Code gilt nach dem aktuellen');
+        $this->assertNull(Totp::verify($secret, Totp::code($secret, $time).'1', null, $time));
+        $this->assertSame($now, Totp::verify($secret, ' '.chunk_split(Totp::code($secret, $time), 3, ' '), null, $time), 'Leerzeichen zählen nicht');
+    }
+
+    /** #662: Adresse für die App, Zeichen für Zeichen; ein anderer Aufbau wäre in der App erst beim Anmelden aufgefallen. */
+    public function test_uri_for_authenticator_apps(): void
+    {
+        $this->assertSame('otpauth://totp/Schul%20App%3Aperson%40schule.example?secret=GEZDGNBV&issuer=Schul%20App&algorithm=SHA1&digits=6&period=30',
+            Totp::uri('GEZDGNBV', 'person@schule.example', 'Schul App'));
+    }
+
+    public function test_base32_pads_short_values_and_accepts_typed_keys(): void
+    {
+        $this->assertSame(['MY', 'MZXQ', 'MZXW6'], array_map(Totp::base32Encode(...), ['f', 'fo', 'foo']));
+        $this->assertSame(['f', 'fo', 'foo'], array_map(Totp::base32Decode(...), ['my======', 'mz-xq', 'mzx w6']));
+    }
 }

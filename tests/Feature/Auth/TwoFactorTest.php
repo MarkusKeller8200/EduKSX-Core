@@ -261,4 +261,48 @@ final class TwoFactorUser extends User
     protected $keyType = 'string';
 
     protected $casts = ['two_factor_secret' => 'encrypted', 'two_factor_confirmed_at' => 'datetime', 'two_factor_recovery_codes' => 'array'];
+
+    /** #662: Was im Protokoll steht, ist Teil der Zusage: Schritt, Art des Faktors und Anzahl, sonst nichts. */
+    public function test_log_names_step_method_and_number_of_factors(): void
+    {
+        $details = fn (): array => DB::table('security_events')->orderBy('id')->get(['action', 'details'])->map(fn ($row): array => [$row->action, json_decode((string) $row->details, true)])->all();
+        $user = $this->user();
+        $request = $this->request($user);
+        $secret = TwoFactor::begin($request, $user, 'a')['secret'];
+        $this->refused(fn () => TwoFactor::confirm($request, $user, $this->wrong($secret)), 'step_up_wrong_code');
+        $codes = TwoFactor::confirm($request, $user, $this->code($secret));
+        $this->assertEquals([['login.failed', ['step' => 'setup', 'method' => TwoFactor::CODE]], ['mfa.enabled', ['step' => 'setup', 'method' => TwoFactor::CODE]]], $details());
+
+        $this->travel(2)->minutes();
+        $this->refused(fn () => TwoFactor::challenge($this->request(), $user, $this->wrong($secret)), 'step_up_wrong_code');
+        TwoFactor::challenge($this->request(), $user, $this->code($secret));
+        TwoFactor::challenge($this->request(), $user, $codes[0]);
+        $this->assertEquals([['login.failed', ['step' => 'second_factor']], ['login.succeeded', ['step' => 'second_factor', 'method' => TwoFactor::CODE, 'factors' => 2]],
+            ['login.succeeded', ['step' => 'second_factor', 'method' => TwoFactor::RECOVERY_CODE, 'factors' => 2]]], array_slice($details(), 2));
+
+        $this->travel(1)->minutes();
+        TwoFactor::renewRecoveryCodes($request, $user);
+        $this->assertEquals(['mfa.recovery_codes_renewed', ['step' => 'setup']], $details()[5]);
+        for ($i = 0; $i < 5; $i++) {
+            $this->refused(fn () => TwoFactor::challenge($this->request(), $user, $this->wrong($secret)), 'step_up_wrong_code');
+        }
+        try {
+            TwoFactor::challenge($this->request(), $user, $this->code($secret));
+            $this->fail('Nach fünf Fehlversuchen gesperrt.');
+        } catch (ValidationException $e) {
+            $this->assertSame((string) __('eduksx::auth.step_up_locked', ['seconds' => TwoFactorThrottle::ADDRESS_SECONDS]), $e->errors()['code'][0], 'mit Wartezeit');
+        }
+        $this->assertEquals(['login.locked', ['step' => 'second_factor']], collect($details())->last());
+    }
+
+    public function test_setup_is_valid_for_exactly_fifteen_minutes(): void
+    {
+        $user = $this->user();
+        $request = $this->request($user);
+        $secret = TwoFactor::begin($request, $user, 'a')['secret'];
+        $this->travel(15)->minutes();
+        $this->refused(fn () => TwoFactor::confirm($request, $user, $this->wrong($secret)), 'step_up_wrong_code');   // noch gültig
+        $this->travel(1)->seconds();
+        $this->refused(fn () => TwoFactor::confirm($request, $user, $this->code($secret)), 'two_factor_setup_expired');
+    }
 }
