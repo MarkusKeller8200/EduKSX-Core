@@ -80,7 +80,7 @@ final class AccessCheck
      */
     public static function shows(RoleClaim $claim, AccessRequest $request): bool
     {
-        return self::evaluate($claim, $request, true)[0]->allowed;
+        return self::evaluate($claim, $request, true, true)[0]->allowed;
     }
 
     /**
@@ -109,7 +109,7 @@ final class AccessCheck
      *
      * @return array{AccessDecision, array<string, mixed>}
      */
-    private static function evaluate(RoleClaim $claim, AccessRequest $request, bool $stepUp): array
+    private static function evaluate(RoleClaim $claim, AccessRequest $request, bool $stepUp, bool $display = false): array
     {
         // frühe Ablehnungen ohne Datenbank: das Merkmal steht schon im Manifest der Konfiguration
         $extra = self::elevatedDetails(self::manifest(), $request, false);
@@ -137,6 +137,12 @@ final class AccessCheck
 
         $entries = AccessState::allowed($claim);
         $stale = AccessState::isStale($claim->organizationId, AccessState::sourceOf($claim));
+        if ($claim->actor === RoleClaim::GUEST && AccessManifest::guestEntry($manifest, $request->ability)) {
+            // einzige Ausnahme für Gäste (UT9): eigener Weg, im Protokoll mit dem Datensatz, nie mit Werten
+            $records = self::records($request->records);
+
+            return [GuestEntries::decide($claim, $request, $manifest, $entries, $records, $stale, $display), ['sensitive' => true, 'records' => $records]];
+        }
         $decide = function (array $rights) use (&$entries, $request, $claim, $stale, $stepUp): AccessDecision {
             return AccessResolver::decide($rights, $entries, $request, $claim->actor, $stale, $stepUp, $claim->secondFactor);
         };

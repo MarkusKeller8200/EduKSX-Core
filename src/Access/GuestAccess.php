@@ -5,6 +5,7 @@ namespace EduKSX\Core\Access;
 use Carbon\CarbonImmutable;
 use Closure;
 use DateTimeInterface;
+use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -29,8 +30,10 @@ use stdClass;
  * Mit Zugangscode aus dem Brief (E71, E103) braucht jede Sitzung zusätzlich einen Einmalcode über einen zweiten Kanal:
  *
  *     $letter = GuestAccess::accessCode($org, $id, GuestAccess::LETTER);               // per Brief
+ *     GuestAccess::typo($eingabe);                                                     // Tippfehler melden, ohne Fehlversuch
  *     $step = GuestAccess::verifyAccessCode($token, $letter, GuestAccess::MAIL);       // Schritt 1: Zugangscode prüfen
- *     // $step['code'] an die hinterlegte Adresse, $step['challenge'] nur in die Serversitzung des Moduls
+ *     // $step['code_id'] in die Warteschlange, $step['challenge'] nur in die Serversitzung des Moduls
+ *     $code = GuestAccess::draw($codeId);                                              // erst im Versand: Klartext des Einmalcodes
  *     $session = GuestAccess::redeem($token, $codeAusDerMail, $step['challenge']);     // Schritt 2: Einmalcode
  *
  * Regeln:
@@ -39,8 +42,12 @@ use stdClass;
  *   genau einmal als Rückgabewert; gespeichert sind nur Hashes (Link: SHA-256 über 256 Bit Zufall, Code: HMAC mit
  *   `eduksx.guest_access.hash_key`).
  * - Link und Code gehen über verschiedene Kanäle (E44): `code()` weist den Kanal des Links ab. Ausnahme (E70):
- *   `requestCode($token, $channel)` erzeugt den Code erst in der laufenden Anmeldung; dann darf er über denselben
+ *   `requestCode($token, $channel)` stellt den Code erst in der laufenden Anmeldung aus; dann darf er über denselben
  *   Kanal an die hinterlegte Adresse gehen und gilt höchstens 10 Minuten.
+ * - Der Klartext eines Codes, den das Modul verschickt, entsteht erst beim Senden (F145 c): `requestCode()` und
+ *   `verifyAccessCode()` liefern nur eine Referenz (`code_id`); der Versandauftrag ruft damit {@see draw()} auf. In der
+ *   Warteschlange liegt so nie ein Code. Codes der Verwaltung (`code()`, `handoverCode()`) ruft das Modul erst dort ab,
+ *   wo es sie anzeigt oder verschickt.
  * - Ein Einmalcode gilt einmal und kurz; er wird atomar verbraucht. Jede neue Sitzung braucht einen neuen Code.
  * - Zugangscode (E71): `accessCode()` stellt einen längeren Code aus, der bis zur Frist des Zugangs mehrfach gilt.
  *   Er geht nur per Brief oder persönlich hinaus, nie über den Kanal des Links, und nur für Zugänge mit
@@ -50,18 +57,27 @@ use stdClass;
  *   den Brief und nie für den Kanal des Zugangscodes (nur E-Mail oder SMS); er gilt höchstens {@see ON_DEMAND_TTL} Sekunden und nur mit der
  *   Bestätigung (`challenge`) aus demselben Schritt. Die Verwaltung und der Link allein erzeugen für diesen Zugang
  *   keine Einmalcodes (`code()`, `requestCode()` liefern null). Fehlversuche beider Codes zählen auf dieselbe Sperre.
+ *   Auf Wunsch der Eltern stellt `endAccessCode()` auf den Zugang ohne Brief um (RO21 c): Der Zugangscode verfällt,
+ *   danach gilt `requestCode()`.
  *   Ausnahme für Eltern ohne E-Mail und SMS (E103 f): `handoverCode()` (Verwaltung, persönlich oder Telefon) und
  *   `redeemHandover($token, $zugangscode, $einmalcode)`; der Zugangscode bleibt auch dann nötig.
  *   Das Modul hält dafür je Zugang genau eine Adresse (E-Mail oder Mobilnummer), nur für diesen Zweck, und löscht
  *   sie mit Ablauf, Widerruf oder `forget()` des Zugangs (E103 e).
- * - Fehlversuche zählen atomar; nach `lock_after` ist der Zugang gesperrt, bis ihn die Verwaltung entsperrt.
+ * - Fehlversuche zählen atomar; nach `lock_after` ist der Zugang gesperrt, bis ihn die Verwaltung entsperrt. Ein
+ *   falscher Einmalcode zählt nur, wenn er aus der begonnenen Anmeldung kommt (passende `challenge`) oder die Verwaltung
+ *   den Code ausgestellt hat; andere Versuche scheitern immer und stehen mit `counted: no` im Protokoll (E103 c, F145 d).
+ * - Link tauschen (`replaceLink()`): Der alte Link gilt nicht mehr, der Zugangscode aus dem Brief bleibt gültig.
+ * - Einstellungen je Zweck stehen in `eduksx.guest_access.purposes`; auch sie gelten nur innerhalb der Obergrenzen.
+ * - Ein zusätzlicher Code in der laufenden Sitzung, vor heiklen Schritten: {@see GuestStep}. Besonders schützenswerte
+ *   Angaben erfassen nur abgebende Lehrpersonen, nur nach {@see GuestEntries} (UT9).
+ * - Wer verwaltet, gibt sich mit `$actor` an (Konto als ID, nie ein Name); ohne Angabe gilt das angemeldete Konto.
  * - Ein Zugang gilt höchstens 90 Tage (die Organisation kann kürzen, nie verlängern) und trägt mit einer
  *   Funktionsrolle immer Geltungsbereiche und Grundlage (E38, E49).
  * - Sperre, Widerruf und Ablauf wirken auf laufende Sitzungen: `session()` prüft bei jeder Anfrage.
  * - Die Sitzungs-ID ist ein Verweis, kein Geheimnis: Sie steht im Protokoll und im Claim. Das Modul hält sie nur in
  *   seiner Serversitzung oder einem signierten Token, nie allein als Cookie.
- * - Wer den Link kennt, kann den Zugang mit falschen Codes sperren. Das ist gewollt: Ein abgefangener Link gehört
- *   gesperrt; die Verwaltung entsperrt oder stellt neu aus.
+ * - Wer den Link kennt, kann den Zugang mit falschen Zugangscodes oder mit falschen Einmalcodes aus einer selbst
+ *   begonnenen Anmeldung sperren. Das ist gewollt: Ein abgefangener Link gehört gesperrt; die Verwaltung tauscht ihn.
  * - Ohne Sicherheitsprotokoll (Tabelle `security_events`) stellt der Baustein nichts aus und lässt niemanden ein
  *   (E44, E68). Protokolliert werden nur IDs, nie Link, Code oder Adresse.
  * - Mit Widerruf und Ablauf fallen Funktionsrolle, Geltungsbereiche und Grundlage weg; die leere Hülle bleibt
@@ -112,8 +128,8 @@ final class GuestAccess
 
     public const CODE_LENGTH = 8;
 
-    /** Länge des mehrfach verwendbaren Zugangscodes (E71): 60 Bit. */
-    public const ACCESS_CODE_LENGTH = 12;
+    /** Länge des mehrfach verwendbaren Zugangscodes (E71): 12 zufällige Zeichen (60 Bit) und ein Prüfzeichen ({@see typo()}). */
+    public const ACCESS_CODE_LENGTH = 13;
 
     /** Kanäle, über die ein Zugangscode hinausgehen darf (E71). */
     public const ACCESS_CODE_CHANNELS = [self::LETTER, self::IN_PERSON];
@@ -139,8 +155,11 @@ final class GuestAccess
     /** Obergrenzen der Einstellungen: Eine Organisation kann strenger einstellen, nie lockerer. */
     private const LIMITS = [
         'code_ttl' => 900, 'code_attempts' => 5, 'codes_per_day' => 10, 'lock_after' => 15,
-        'session_idle' => 1800, 'session_max' => 14400, 'retention_days' => 30,
+        'session_idle' => 1800, 'session_max' => 14400, 'retention_days' => 30, 'step_ttl' => 900,
     ];
+
+    /** Untergrenze für `code_interval` in Sekunden: Kürzer wäre lockerer. */
+    private const MIN_INTERVAL = 30;
 
     private const BASIS_PATTERN = '/^[A-Za-z0-9][A-Za-z0-9._:\/#-]{0,99}$/';
 
@@ -184,9 +203,10 @@ final class GuestAccess
      * @param  string  $linkChannel  Kanal, über den das Modul den Link zustellt
      * @param  bool  $singleUse  true: Der Zugang lässt sich genau einmal einlösen (z. B. Bestätigung nach E54)
      * @param  bool  $codeOnDemand  true: {@see requestCode()} ist für diesen Zugang erlaubt (E70)
+     * @param  Actor|null  $actor  handelnde Person für das Protokoll; ohne Angabe das angemeldete Konto
      * @return array{id: string, token: string} `token` ist der einzige Klartext des Links
      */
-    public static function issue(string $organizationId, string $purpose, ?string $functionRole, array $scopes, DateTimeInterface $expiresAt, ?string $basis, string $linkChannel, bool $singleUse = false, bool $codeOnDemand = false): array
+    public static function issue(string $organizationId, string $purpose, ?string $functionRole, array $scopes, DateTimeInterface $expiresAt, ?string $basis, string $linkChannel, bool $singleUse = false, bool $codeOnDemand = false, ?Actor $actor = null): array
     {
         self::assertEnabled();
         $organizationId = self::organization($organizationId);
@@ -214,8 +234,8 @@ final class GuestAccess
         }
         $now = CarbonImmutable::now('UTC');
         $expires = CarbonImmutable::instance($expiresAt)->utc();
-        if ($expires->lessThanOrEqualTo($now) || $expires->greaterThan($now->addDays(self::maxDays()))) {
-            throw new InvalidArgumentException('Ein Zugang ohne Konto ist befristet: höchstens '.self::maxDays().' Tage (E44).');
+        if ($expires->lessThanOrEqualTo($now) || $expires->greaterThan($now->addDays(self::maxDays($purpose)))) {
+            throw new InvalidArgumentException('Ein Zugang ohne Konto ist befristet: höchstens '.self::maxDays($purpose).' Tage (E44).');
         }
 
         $token = self::TOKEN_PREFIX.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
@@ -238,7 +258,7 @@ final class GuestAccess
             'created_at' => self::stamp($now),
             'updated_at' => self::stamp($now),
         ]);
-        self::log('guest_access.issued', $organizationId, $id, ['purpose' => $purpose]);
+        self::log('guest_access.issued', $organizationId, $id, ['purpose' => $purpose], $actor);
 
         return ['id' => $id, 'token' => $token];
     }
@@ -251,7 +271,7 @@ final class GuestAccess
      * @param  string  $channel  Kanal, über den das Modul den Code zustellt; nie der Kanal des Links (E44)
      * @return string|null der einzige Klartext des Codes
      */
-    public static function code(string $organizationId, string $accessId, string $channel): ?string
+    public static function code(string $organizationId, string $accessId, string $channel, ?Actor $actor = null): ?string
     {
         self::assertEnabled();
         self::assertChannel($channel);
@@ -261,7 +281,7 @@ final class GuestAccess
         }
         $accessId = strtolower($accessId);
 
-        return self::newCode(fn () => DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId), $channel, false)['code'] ?? null;
+        return self::newCode(fn () => DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId), $channel, false, $actor)['code'] ?? null;
     }
 
     /**
@@ -274,7 +294,7 @@ final class GuestAccess
      *
      * @return string|null der einzige Klartext des Zugangscodes
      */
-    public static function accessCode(string $organizationId, string $accessId, string $channel): ?string
+    public static function accessCode(string $organizationId, string $accessId, string $channel, ?Actor $actor = null): ?string
     {
         self::assertEnabled();
         if (! in_array($channel, self::ACCESS_CODE_CHANNELS, true)) {
@@ -289,7 +309,8 @@ final class GuestAccess
         }
         $accessId = strtolower($accessId);
         $now = CarbonImmutable::now('UTC');
-        $code = self::random(self::ACCESS_CODE_LENGTH);
+        $code = self::random(self::ACCESS_CODE_LENGTH - 1);
+        $code .= self::checkCharacter($code);
 
         $issued = DB::transaction(function () use ($organizationId, $accessId, $channel, $code, $now): bool {
             $access = DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId)->lockForUpdate()->first();
@@ -324,21 +345,127 @@ final class GuestAccess
         if (! $issued) {
             return null;
         }
-        self::log('guest_access.code_issued', $organizationId, $accessId, ['channel' => $channel, 'on_demand' => 'no', 'reusable' => 'yes']);
+        self::log('guest_access.code_issued', $organizationId, $accessId, ['channel' => $channel, 'on_demand' => 'no', 'reusable' => 'yes'], $actor);
 
         return $code;
     }
 
     /**
+     * Link tauschen (F145 a), z. B. wenn er verloren ging oder in falsche Hände kam: Es entsteht ein neuer Link, der
+     * alte gilt sofort nicht mehr. Der Zugangscode aus dem Brief bleibt gültig; offene Einmalcodes und laufende Sitzungen
+     * enden. Auch bei gesperrtem Zugang möglich; die Sperre bleibt, bis die Verwaltung entsperrt. Liefert null, wenn der
+     * Zugang widerrufen, abgelaufen, verbraucht, unbekannt oder nach E80 ausgenommen ist.
+     *
+     * @param  string  $linkChannel  Kanal, über den das Modul den neuen Link zustellt; nie der Kanal des Zugangscodes
+     * @return string|null der einzige Klartext des neuen Links
+     */
+    public static function replaceLink(string $organizationId, string $accessId, string $linkChannel, ?Actor $actor = null): ?string
+    {
+        self::assertEnabled();
+        self::assertChannel($linkChannel);
+        $token = self::TOKEN_PREFIX.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $replaced = self::renew($organizationId, $accessId, function (stdClass $access, ?stdClass $letter) use ($linkChannel, $token): array {
+            if ($letter !== null && $letter->channel === $linkChannel) {
+                throw new InvalidArgumentException('Der Link geht nie über den Kanal des Zugangscodes (E44, E71).');
+            }
+
+            return ['token_hash' => self::tokenHash($token), 'link_channel' => $linkChannel];
+        }, false);
+        if (! $replaced) {
+            return null;
+        }
+        self::log('guest_access.link_replaced', strtolower($organizationId), strtolower($accessId), ['channel' => $linkChannel], $actor);
+
+        return $token;
+    }
+
+    /**
+     * Auf Wunsch der Eltern auf den Zugang ohne Brief umstellen (Architektur RO21 c, E103 g): Der Zugangscode verfällt,
+     * danach gilt allein der Einmalcode auf Anforderung an die bestätigte Adresse ({@see requestCode()}, E70). Offene
+     * Codes und laufende Sitzungen enden. Zurück geht es mit {@see accessCode()}. false, wenn kein Zugangscode gilt.
+     */
+    public static function endAccessCode(string $organizationId, string $accessId, ?Actor $actor = null): bool
+    {
+        self::assertEnabled();
+        if (! self::renew($organizationId, $accessId, fn (stdClass $access, ?stdClass $letter): ?array => $letter === null ? null : ['code_on_demand' => true], true)) {
+            return false;
+        }
+        self::log('guest_access.access_code_ended', strtolower($organizationId), strtolower($accessId), [], $actor);
+
+        return true;
+    }
+
+    /**
+     * Zugang ändern: offene Codes und laufende Sitzungen enden, Fehlversuche beginnen bei null.
+     *
+     * @param  Closure(stdClass, ?stdClass): ?array<string, mixed>  $values  neue Werte des Zugangs; null = nichts tun
+     */
+    private static function renew(string $organizationId, string $accessId, Closure $values, bool $withLetter): bool
+    {
+        $organizationId = self::organization($organizationId);
+        if (! Str::isUuid($accessId)) {
+            return false;
+        }
+        $accessId = strtolower($accessId);
+        $now = CarbonImmutable::now('UTC');
+
+        return DB::transaction(function () use ($organizationId, $accessId, $values, $withLetter, $now): bool {
+            $access = DB::table(self::ACCESSES)->where('id', $accessId)->where('organization_id', $organizationId)->lockForUpdate()->first();
+            if (! $access instanceof stdClass || ! self::usable((object) (['locked_at' => null] + (array) $access), $now)) {
+                return false;
+            }
+            $new = $values($access, self::letter($accessId, $now));
+            if ($new === null) {
+                return false;
+            }
+            DB::table(self::CODES)->where('guest_access_id', $accessId)->whereNull('consumed_at')->where('expires_at', '>', self::stamp($now))
+                ->when(! $withLetter, fn (Builder $q) => $q->where('reusable', false))
+                ->update(['expires_at' => self::stamp($now), 'updated_at' => self::stamp($now)]);
+            DB::table(self::SESSIONS)->where('guest_access_id', $accessId)->whereNull('ended_at')
+                ->update(['ended_at' => self::stamp($now), 'updated_at' => self::stamp($now)]);
+            DB::table(self::ACCESSES)->where('id', $accessId)
+                ->update($new + ['session_version' => DB::raw('"session_version" + 1'), 'failed_attempts' => 0, 'updated_at' => self::stamp($now)]);
+
+            return true;
+        });
+    }
+
+    /**
+     * Tippfehler im Zugangscode (F145 f): true, wenn Länge, Zeichen oder Prüfzeichen nicht stimmen. Damit meldet die
+     * Seite einen Vertipper sofort, ohne Fehlversuch. Das Prüfzeichen ist öffentlich berechenbar und sagt nicht, ob der
+     * Code gilt; es erkennt jedes einzelne falsche Zeichen und fast alle vertauschten Nachbarn.
+     */
+    public static function typo(string $accessCode): bool
+    {
+        $code = self::normalize($accessCode);
+
+        return strlen($code) !== self::ACCESS_CODE_LENGTH || strspn($code, self::CODE_ALPHABET) !== self::ACCESS_CODE_LENGTH
+            || self::checkCharacter(substr($code, 0, -1)) !== substr($code, -1);
+    }
+
+    /** Prüfzeichen nach Luhn, Modulo 32 über {@see CODE_ALPHABET}. */
+    private static function checkCharacter(string $code): string
+    {
+        $base = strlen(self::CODE_ALPHABET);
+        $sum = 0;
+        foreach (array_reverse(str_split($code)) as $position => $character) {
+            $value = (int) strpos(self::CODE_ALPHABET, $character) * ($position % 2 === 0 ? 2 : 1);
+            $sum += intdiv($value, $base) + $value % $base;
+        }
+
+        return self::CODE_ALPHABET[($base - $sum % $base) % $base];
+    }
+
+    /**
      * Schritt 1 der Anmeldung mit Zugangscode (E103): Link und Zugangscode prüfen und erst dann einen Einmalcode für
-     * den zweiten Kanal ausstellen. Das Modul stellt `code` an die hinterlegte Adresse zu und hält `challenge` nur in
+     * den zweiten Kanal ausstellen. Das Modul gibt `code_id` in den Versandauftrag ({@see draw()}) und hält `challenge` nur in
      * seiner Serversitzung; {@see redeem()} verlangt beide. Ein falscher Zugangscode zählt als Fehlversuch und sperrt
-     * nach `lock_after` den Zugang. Liefert null bei jedem Fehler, ohne Unterschied, auch wenn die Grenzen
+     * nach `lock_after` den Zugang; ein Tippfehler ({@see typo()}) zählt nicht. Liefert null bei jedem Fehler, ohne Unterschied, auch wenn die Grenzen
      * `code_interval` und `codes_per_day` greifen; das Modul antwortet in jedem Fall gleich.
      *
      * @param  string  $channel  Kanal des Einmalcodes ({@see SECOND_FACTOR_CHANNELS}); nie der Brief und nie der Kanal
      *                           des Zugangscodes
-     * @return array{id: string, organization_id: string, code: string, challenge: string}|null
+     * @return array{id: string, organization_id: string, code_id: string, challenge: string}|null `code_id` für {@see draw()}
      *
      * @throws InvalidArgumentException wenn der Kanal nicht zulässig ist (Fehler des Moduls)
      */
@@ -360,6 +487,9 @@ final class GuestAccess
 
             return null;
         }
+        if (self::typo($accessCode)) {
+            return null;   // Tippfehler: nie ein gültiger Zugangscode, darum kein Fehlversuch (F145 f)
+        }
         $letter = self::letter((string) $access->id, $now);
         // Kanal vor dem Vergleich prüfen: Die Antwort verrät nie, ob der Zugangscode stimmt
         if ($letter !== null && $channel === $letter->channel) {
@@ -374,30 +504,30 @@ final class GuestAccess
             return null;
         }
 
-        $code = self::random(self::CODE_LENGTH);
-        $challenge = self::CHALLENGE_PREFIX.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $issued = DB::transaction(function () use ($access, $letter, $channel, $code, $challenge, $now): bool {
+        $codeId = (string) Str::uuid7();
+        $challenge = self::challenge();
+        $issued = DB::transaction(function () use ($access, $letter, $channel, $codeId, $challenge, $now): bool {
             $row = DB::table(self::ACCESSES)->where('id', $access->id)->lockForUpdate()->first();
             if (! $row instanceof stdClass || ! self::usable($row, $now)
                 || ! DB::table(self::CODES)->where('id', $letter->id)->where('expires_at', '>', self::stamp($now))->exists()) {
                 return false;
             }
             $recent = DB::table(self::CODES)->where('guest_access_id', $access->id)->where('reusable', false);
-            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting('code_interval', 60))))->exists()
-                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting('codes_per_day', 10)) {
+            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting((string) $access->purpose, 'code_interval', 60))))->exists()
+                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting((string) $access->purpose, 'codes_per_day', 10)) {
                 return false;
             }
             DB::table(self::CODES)->where('guest_access_id', $access->id)->where('reusable', false)->whereNull('consumed_at')
                 ->where('expires_at', '>', self::stamp($now))->update(['expires_at' => self::stamp($now), 'updated_at' => self::stamp($now)]);
             DB::table(self::CODES)->insert([
-                'id' => (string) Str::uuid7(),
+                'id' => $codeId,
                 'organization_id' => $access->organization_id,
                 'guest_access_id' => $access->id,
-                'code_hash' => self::codeHash((string) $access->id, $code),
+                'code_hash' => self::undrawn(),
                 'channel' => $channel,
                 'reusable' => false,
                 'challenge_hash' => self::challengeHash($challenge),
-                'expires_at' => self::stamp($now->addSeconds(min(self::setting('code_ttl', 600), self::ON_DEMAND_TTL))),
+                'expires_at' => self::stamp($now->addSeconds(min(self::setting((string) $access->purpose, 'code_ttl', 600), self::ON_DEMAND_TTL))),
                 'attempts' => 0,
                 'created_at' => self::stamp($now),
                 'updated_at' => self::stamp($now),
@@ -410,43 +540,78 @@ final class GuestAccess
         }
         self::log('guest_access.code_issued', (string) $access->organization_id, (string) $access->id, ['channel' => $channel, 'on_demand' => 'yes', 'second_factor' => 'yes']);
 
-        return ['id' => (string) $access->id, 'organization_id' => (string) $access->organization_id, 'code' => $code, 'challenge' => $challenge];
+        return ['id' => (string) $access->id, 'organization_id' => (string) $access->organization_id, 'code_id' => $codeId, 'challenge' => $challenge];
     }
 
     /**
      * Einmalcode auf Anforderung in der laufenden Anmeldung (E70): Wer den Link vorweist, löst einen Code aus, den
-     * das Modul an die hinterlegte Adresse zustellt. Nur dann darf der Code über denselben Kanal gehen wie der Link;
+     * das Modul an die hinterlegte Adresse zustellt ({@see draw()}). Nur dann darf der Code über denselben Kanal gehen wie der Link;
      * er gilt höchstens {@see ON_DEMAND_TTL} Sekunden. Nur für Zugänge, die mit `$codeOnDemand` ausgestellt sind. Eine reine Bestätigung ohne Funktionsrolle (E54) braucht
      * immer zwei Kanäle. Liefert null, wenn der Link nicht nutzbar ist oder die Grenzen von {@see code()} greifen;
      * das Modul antwortet in jedem Fall gleich.
      *
-     * @return array{id: string, organization_id: string, code: string}|null Zugang (für die Zustellung) und Klartext des Codes
+     * @param  string  $channel  {@see SECOND_FACTOR_CHANNELS}: E-Mail oder SMS
+     * @return array{id: string, organization_id: string, code_id: string, challenge: string}|null `code_id` für den
+     *                                                                                             Versandauftrag, `challenge` nur in die Serversitzung, {@see redeem()} verlangt sie
      */
     public static function requestCode(string $token, string $channel): ?array
     {
-        if (! self::enabled() || ! SecurityLog::installed()) {
+        if (! self::enabled() || ! SecurityLog::installed() || ! self::secondFactorInstalled()) {
             return null;
         }
-        self::assertChannel($channel);
+        if (! in_array($channel, self::SECOND_FACTOR_CHANNELS, true)) {
+            throw new InvalidArgumentException('Ein Einmalcode auf Anforderung geht per '.implode(' oder ', self::SECOND_FACTOR_CHANNELS).' hinaus (E70).');
+        }
         if (! str_starts_with($token, self::TOKEN_PREFIX) || strlen($token) > 100) {
             return null;
         }
         $hash = self::tokenHash($token);
 
-        return self::newCode(fn () => DB::table(self::ACCESSES)->where('token_hash', $hash), $channel, true);
+        $issued = self::newCode(fn () => DB::table(self::ACCESSES)->where('token_hash', $hash), $channel, true);
+
+        return $issued === null ? null : ['id' => $issued['id'], 'organization_id' => $issued['organization_id'], 'code_id' => $issued['code_id'], 'challenge' => $issued['challenge']];
+    }
+
+    /**
+     * Einmalcode erst beim Senden erzeugen (F145 c): Der Versandauftrag ruft dies mit der `code_id` aus
+     * {@see requestCode()} oder {@see verifyAccessCode()} auf und verschickt den Klartext sofort. Jeder Aufruf erzeugt
+     * einen neuen Code und macht den vorigen ungültig; so bleibt ein wiederholter Versandauftrag möglich. Die Gültigkeit
+     * läuft ab der Anforderung. Liefert null, wenn der Code ersetzt, eingelöst oder abgelaufen ist oder der Zugang nicht
+     * mehr nutzbar ist; dann verschickt das Modul nichts.
+     *
+     * @return string|null der einzige Klartext des Codes
+     */
+    public static function draw(string $codeId): ?string
+    {
+        if (! self::enabled() || ! Str::isUuid($codeId) || ! self::secondFactorInstalled()) {
+            return null;
+        }
+        $now = CarbonImmutable::now('UTC');
+        $open = fn (): Builder => DB::table(self::CODES)->where('id', strtolower($codeId))->where('reusable', false)->whereNull('consumed_at')
+            ->whereNotNull('challenge_hash')->whereIn('channel', self::SECOND_FACTOR_CHANNELS)->where('expires_at', '>', self::stamp($now));
+        $accessId = $open()->value('guest_access_id');
+        $access = is_string($accessId) ? DB::table(self::ACCESSES)->where('id', $accessId)->first() : null;
+        if (! $access instanceof stdClass || ! self::usable($access, $now)) {
+            return null;
+        }
+        $code = self::random(self::CODE_LENGTH);
+
+        return $open()->update(['code_hash' => self::codeHash((string) $access->id, $code), 'updated_at' => self::stamp($now)]) === 1 ? $code : null;
     }
 
     /**
      * @param  Closure(): Builder  $find
-     * @return array{id: string, organization_id: string, code: string}|null
+     * @return array{id: string, organization_id: string, code_id: string, code: string, challenge: string}|null
      */
-    private static function newCode(Closure $find, string $channel, bool $onDemand): ?array
+    private static function newCode(Closure $find, string $channel, bool $onDemand, ?Actor $actor = null): ?array
     {
         $now = CarbonImmutable::now('UTC');
         $code = self::random(self::CODE_LENGTH);
+        $codeId = (string) Str::uuid7();
+        $challenge = self::challenge();
 
         // Zeile des Zugangs sperren: Zwei gleichzeitige Anfragen können die Grenzen nicht umgehen
-        $access = DB::transaction(function () use ($find, $channel, $onDemand, $code, $now): ?stdClass {
+        $access = DB::transaction(function () use ($find, $channel, $onDemand, $code, $codeId, $challenge, $now): ?stdClass {
             $access = $find()->lockForUpdate()->first();
             if (! $access instanceof stdClass || ! self::usable($access, $now)) {
                 return null;
@@ -466,20 +631,21 @@ final class GuestAccess
             if ((clone $recent)->where('reusable', true)->where('expires_at', '>', self::stamp($now))->exists()) {
                 return null;
             }
-            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting('code_interval', 60))))->exists()
-                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting('codes_per_day', 10)) {
+            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting((string) $access->purpose, 'code_interval', 60))))->exists()
+                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting((string) $access->purpose, 'codes_per_day', 10)) {
                 return null;
             }
-            $ttl = self::setting('code_ttl', 600);
+            $ttl = self::setting((string) $access->purpose, 'code_ttl', 600);
             DB::table(self::CODES)->where('guest_access_id', $access->id)->whereNull('consumed_at')
                 ->where('expires_at', '>', self::stamp($now))->update(['expires_at' => self::stamp($now), 'updated_at' => self::stamp($now)]);
             DB::table(self::CODES)->insert([
-                'id' => (string) Str::uuid7(),
+                'id' => $codeId,
                 'organization_id' => $access->organization_id,
                 'guest_access_id' => $access->id,
-                'code_hash' => self::codeHash((string) $access->id, $code),
+                'code_hash' => $onDemand ? self::undrawn() : self::codeHash((string) $access->id, $code),
                 'channel' => $channel,
                 'reusable' => false,
+                ...($onDemand ? ['challenge_hash' => self::challengeHash($challenge)] : []),
                 'expires_at' => self::stamp($now->addSeconds($sameChannel ? min($ttl, self::ON_DEMAND_TTL) : $ttl)),
                 'attempts' => 0,
                 'created_at' => self::stamp($now),
@@ -491,9 +657,9 @@ final class GuestAccess
         if ($access === null) {
             return null;
         }
-        self::log('guest_access.code_issued', (string) $access->organization_id, (string) $access->id, ['channel' => $channel, 'on_demand' => $onDemand ? 'yes' : 'no']);
+        self::log('guest_access.code_issued', (string) $access->organization_id, (string) $access->id, ['channel' => $channel, 'on_demand' => $onDemand ? 'yes' : 'no'], $actor);
 
-        return ['id' => (string) $access->id, 'organization_id' => (string) $access->organization_id, 'code' => $code];
+        return ['id' => (string) $access->id, 'organization_id' => (string) $access->organization_id, 'code_id' => $codeId, 'code' => $code, 'challenge' => $challenge];
     }
 
     /**
@@ -504,10 +670,13 @@ final class GuestAccess
      * Fällen gleich (ein Erfolg schreibt mehr); der Link selbst ist mit 256 Bit nicht zu erraten.
      *
      * Gilt für den Zugang ein Zugangscode (E71), löst nur der Einmalcode aus {@see verifyAccessCode()} zusammen mit
-     * dessen `challenge` eine Sitzung aus (E103); der Zugangscode allein, ein Code ohne die passende Bestätigung oder
-     * eine fehlende Bestätigung zählen als Fehlversuch.
+     * dessen `challenge` eine Sitzung aus (E103). Dasselbe gilt für einen Code auf Anforderung ({@see requestCode()}).
      *
-     * @param  string|null  $challenge  Bestätigung aus {@see verifyAccessCode()}; nur beim Zugangscode nötig
+     * Gezählt wird ein falscher Code nur mit der passenden Bestätigung aus der begonnenen Anmeldung oder gegen einen Code
+     * der Verwaltung ({@see code()}). Ein Versuch ohne offenen Code oder ohne passende Bestätigung kann nie gelingen; er
+     * steht im Protokoll, sperrt den Zugang aber nicht (E103 c, F145 d).
+     *
+     * @param  string|null  $challenge  Bestätigung aus {@see verifyAccessCode()} oder {@see requestCode()}
      *
      * @throws LogicException wenn der Schlüssel für die Hashes fehlt (Fehler der Einrichtung)
      */
@@ -536,22 +705,21 @@ final class GuestAccess
             ->where('expires_at', '>', self::stamp($now))->where('reusable', false);
         if ($letter !== null) {
             $open->whereNotNull('challenge_hash')->whereIn('channel', self::SECOND_FACTOR_CHANNELS);
-        } elseif (self::secondFactorInstalled()) {
-            $open->whereNull('challenge_hash');
         }
         $current = $open->orderByDesc('created_at')->orderByDesc('id')->first();
-        if ($current === null) {
+        $expected = $current->challenge_hash ?? null;
+        // E103 c, F145 d: Ohne offenen Code oder ohne passende Bestätigung gelingt kein Versuch; er zählt darum nicht
+        if ($current === null || ($expected !== null && ($challenge === null || strlen($challenge) > 100
+            || ! hash_equals((string) $expected, self::challengeHash($challenge))))) {
             self::codeHash((string) $access->id, $code);
-            self::failed($access, $now);
+            self::log('guest_access.failed', (string) $access->organization_id, (string) $access->id, ['counted' => 'no']);
 
             return null;
         }
-        $challengeOk = $letter === null || ($challenge !== null && strlen($challenge) <= 100
-            && hash_equals((string) $current->challenge_hash, self::challengeHash($challenge)));
         // Versuch zuerst zählen, atomar: Parallele Anfragen können die Grenze je Einmalcode nicht überschreiten
         $counted = DB::table(self::CODES)->where('id', $current->id)->whereNull('consumed_at')
-            ->where('attempts', '<', self::setting('code_attempts', 5))->increment('attempts', 1, ['updated_at' => self::stamp($now)]);
-        if ($counted !== 1 || ! hash_equals((string) $current->code_hash, self::codeHash($access->id, $code)) || ! $challengeOk) {
+            ->where('attempts', '<', self::setting((string) $access->purpose, 'code_attempts', 5))->increment('attempts', 1, ['updated_at' => self::stamp($now)]);
+        if ($counted !== 1 || ! hash_equals((string) $current->code_hash, self::codeHash((string) $access->id, $code))) {
             self::failed($access, $now);
 
             return null;
@@ -570,7 +738,7 @@ final class GuestAccess
      * @param  string  $channel  {@see HANDOVER_CHANNELS}: persönlich oder Telefon
      * @return string|null der einzige Klartext des Codes
      */
-    public static function handoverCode(string $organizationId, string $accessId, string $channel): ?string
+    public static function handoverCode(string $organizationId, string $accessId, string $channel, ?Actor $actor = null): ?string
     {
         self::assertEnabled();
         if (! in_array($channel, self::HANDOVER_CHANNELS, true)) {
@@ -600,8 +768,8 @@ final class GuestAccess
                 throw new InvalidArgumentException('Der Einmalcode geht nie über den Kanal des Zugangscodes (E103).');
             }
             $recent = DB::table(self::CODES)->where('guest_access_id', $accessId)->where('reusable', false);
-            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting('code_interval', 60))))->exists()
-                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting('codes_per_day', 10)) {
+            if ((clone $recent)->where('created_at', '>', self::stamp($now->subSeconds(self::setting((string) $access->purpose, 'code_interval', 60))))->exists()
+                || (clone $recent)->where('created_at', '>', self::stamp($now->subDay()))->count() >= self::setting((string) $access->purpose, 'codes_per_day', 10)) {
                 return false;
             }
             DB::table(self::CODES)->where('guest_access_id', $accessId)->where('reusable', false)->whereNull('consumed_at')
@@ -615,7 +783,7 @@ final class GuestAccess
                 'reusable' => false,
                 // Bestätigung, die niemand kennt: Über redeem() lässt sich dieser Code nie einlösen
                 'challenge_hash' => self::challengeHash(bin2hex(random_bytes(32))),
-                'expires_at' => self::stamp($now->addSeconds(self::setting('code_ttl', 600))),
+                'expires_at' => self::stamp($now->addSeconds(self::setting((string) $access->purpose, 'code_ttl', 600))),
                 'attempts' => 0,
                 'created_at' => self::stamp($now),
                 'updated_at' => self::stamp($now),
@@ -626,7 +794,7 @@ final class GuestAccess
         if (! $issued) {
             return null;
         }
-        self::log('guest_access.code_issued', $organizationId, $accessId, ['channel' => $channel, 'on_demand' => 'no', 'second_factor' => 'yes', 'handover' => 'yes']);
+        self::log('guest_access.code_issued', $organizationId, $accessId, ['channel' => $channel, 'on_demand' => 'no', 'second_factor' => 'yes', 'handover' => 'yes'], $actor);
 
         return $code;
     }
@@ -651,6 +819,9 @@ final class GuestAccess
 
             return null;
         }
+        if (self::typo($accessCode)) {
+            return null;   // Tippfehler: kein Fehlversuch (F145 f)
+        }
         $letter = self::letter((string) $access->id, $now);
         $current = DB::table(self::CODES)->where('guest_access_id', $access->id)->where('reusable', false)->whereNull('consumed_at')
             ->where('expires_at', '>', self::stamp($now))->whereIn('channel', self::HANDOVER_CHANNELS)->whereNotNull('challenge_hash')
@@ -663,7 +834,7 @@ final class GuestAccess
             return null;
         }
         $counted = DB::table(self::CODES)->where('id', $current->id)->whereNull('consumed_at')
-            ->where('attempts', '<', self::setting('code_attempts', 5))->increment('attempts', 1, ['updated_at' => self::stamp($now)]);
+            ->where('attempts', '<', self::setting((string) $access->purpose, 'code_attempts', 5))->increment('attempts', 1, ['updated_at' => self::stamp($now)]);
         if ($counted !== 1 || ! $letterOk || ! hash_equals((string) $current->code_hash, self::codeHash((string) $access->id, $code))) {
             self::failed($access, $now);
 
@@ -688,7 +859,7 @@ final class GuestAccess
             if ($letter !== null && ! DB::table(self::CODES)->where('id', $letter->id)->where('expires_at', '>', self::stamp($now))->exists()) {
                 return false;
             }
-            $open = DB::table(self::CODES)->where('id', $current->id)->whereNull('consumed_at')->where('expires_at', '>', self::stamp($now));
+            $open = DB::table(self::CODES)->where('id', $current->id)->where('code_hash', $current->code_hash)->whereNull('consumed_at')->where('expires_at', '>', self::stamp($now));
             if ($open->update(['consumed_at' => self::stamp($now), 'updated_at' => self::stamp($now)]) !== 1) {
                 return false;
             }
@@ -701,7 +872,7 @@ final class GuestAccess
             if ($open->update($used) !== 1) {
                 return false;
             }
-            $expires = $now->addSeconds(self::setting('session_max', 14400));
+            $expires = $now->addSeconds(self::setting((string) $access->purpose, 'session_max', 14400));
             $until = CarbonImmutable::parse((string) $access->expires_at, 'UTC');
             DB::table(self::SESSIONS)->insert([
                 'id' => $sid,
@@ -747,7 +918,7 @@ final class GuestAccess
             || (int) $access->session_version !== (int) $session->session_version
             || (string) $access->expires_at <= self::stamp($now)
             || (string) $session->expires_at <= self::stamp($now)
-            || $idle > self::setting('session_idle', 1800)
+            || $idle > self::setting((string) $access->purpose, 'session_idle', 1800)
             || self::excluded($access->function_role !== null ? (string) $access->function_role : null)) {   // E80
             return null;
         }
@@ -782,13 +953,13 @@ final class GuestAccess
      * Zugang widerrufen (Abschluss, Irrtum, Verlust): endgültig; laufende Sitzungen enden sofort, Funktionsrolle,
      * Geltungsbereiche und Grundlage fallen weg.
      */
-    public static function revoke(string $organizationId, string $accessId): bool
+    public static function revoke(string $organizationId, string $accessId, ?Actor $actor = null): bool
     {
-        return self::close($organizationId, $accessId, 'revoked_at', 'guest_access.revoked');
+        return self::close($organizationId, $accessId, 'revoked_at', 'guest_access.revoked', $actor);
     }
 
     /** Alle offenen Zugänge eines Zwecks widerrufen, z. B. beim Abschluss eines Übertritts (R13). */
-    public static function revokePurpose(string $organizationId, string $purpose): int
+    public static function revokePurpose(string $organizationId, string $purpose, ?Actor $actor = null): int
     {
         self::assertEnabled();
         $organizationId = self::organization($organizationId);
@@ -796,23 +967,23 @@ final class GuestAccess
             ->whereNull('revoked_at')->pluck('id');
         $count = 0;
         foreach ($ids as $id) {
-            $count += self::revoke($organizationId, (string) $id) ? 1 : 0;
+            $count += self::revoke($organizationId, (string) $id, $actor) ? 1 : 0;
         }
 
         return $count;
     }
 
     /** Zugang sperren; laufende Sitzungen enden sofort. Entsperren nur mit {@see unlock()}. */
-    public static function lock(string $organizationId, string $accessId): bool
+    public static function lock(string $organizationId, string $accessId, ?Actor $actor = null): bool
     {
-        return self::close($organizationId, $accessId, 'locked_at', 'guest_access.locked');
+        return self::close($organizationId, $accessId, 'locked_at', 'guest_access.locked', $actor);
     }
 
     /**
      * Sperre aufheben (Verwaltung): Fehlversuche zurück auf null; frühere Sitzungen bleiben beendet. Ein Zugangscode
      * (E71) gilt danach weiter; besteht der Verdacht, dass er bekannt wurde, stellt die Verwaltung einen neuen aus.
      */
-    public static function unlock(string $organizationId, string $accessId): bool
+    public static function unlock(string $organizationId, string $accessId, ?Actor $actor = null): bool
     {
         self::assertEnabled();
         $organizationId = self::organization($organizationId);
@@ -821,13 +992,13 @@ final class GuestAccess
             ->whereNotNull('locked_at')->update(['locked_at' => null, 'failed_attempts' => 0, 'updated_at' => $now]) !== 1) {
             return false;
         }
-        self::log('guest_access.unlocked', $organizationId, strtolower($accessId));
+        self::log('guest_access.unlocked', $organizationId, strtolower($accessId), [], $actor);
 
         return true;
     }
 
     /** Zugang samt Codes und Sitzungen sofort löschen (Löschung auf Verlangen). */
-    public static function forget(string $organizationId, string $accessId): bool
+    public static function forget(string $organizationId, string $accessId, ?Actor $actor = null): bool
     {
         self::assertEnabled();
         $organizationId = self::organization($organizationId);
@@ -835,7 +1006,7 @@ final class GuestAccess
             return false;
         }
         self::delete([strtolower($accessId)]);
-        self::log('guest_access.forgotten', $organizationId, strtolower($accessId));
+        self::log('guest_access.forgotten', $organizationId, strtolower($accessId), [], $actor);
 
         return true;
     }
@@ -888,10 +1059,17 @@ final class GuestAccess
         }
         DB::table(self::ACCESSES)->where('expires_at', '<=', self::stamp($now))->whereNotNull('function_role')
             ->update(['function_role' => null, 'scopes' => null, 'basis' => null, 'updated_at' => self::stamp($now)]);
-        $before = self::stamp($now->subDays(self::setting('retention_days', 30)));
-        $ids = DB::table(self::ACCESSES)->where(fn ($q) => $q->where('expires_at', '<', $before)->orWhere('revoked_at', '<', $before))->pluck('id')->all();
+        $ids = [];
+        foreach (DB::table(self::ACCESSES)->distinct()->pluck('purpose')->all() as $purpose) {
+            $before = self::stamp($now->subDays(self::setting((string) $purpose, 'retention_days', 30)));
+            $accesses = fn (): Builder => DB::table(self::ACCESSES)->where('purpose', $purpose);
+            $ids = [...$ids, ...$accesses()->where(fn ($q) => $q->where('expires_at', '<', $before)->orWhere('revoked_at', '<', $before))->pluck('id')->all()];
+            DB::table(self::SESSIONS)->whereIn('guest_access_id', $accesses()->select('id'))
+                ->where(fn ($q) => $q->where('expires_at', '<', $before)->orWhere('ended_at', '<', $before))->delete();
+        }
         self::delete($ids);
-        DB::table(self::SESSIONS)->where(fn ($q) => $q->where('expires_at', '<', $before)->orWhere('ended_at', '<', $before))->delete();
+        GuestStep::purge($now);
+        GuestEntries::purge($now);
         if ($ids !== [] && SecurityLog::installed()) {
             SecurityLog::record('guest_access.purged', null, ['count' => count($ids)]);
         }
@@ -903,6 +1081,9 @@ final class GuestAccess
     private static function delete(array $ids): void
     {
         foreach (array_chunk($ids, 500) as $chunk) {
+            foreach (array_filter([GuestStep::TABLE => GuestStep::installed(), GuestEntries::TABLE => GuestEntries::installed()]) as $table => $installed) {
+                DB::table($table)->whereIn('guest_access_id', $chunk)->delete();
+            }
             DB::table(self::CODES)->whereIn('guest_access_id', $chunk)->delete();
             DB::table(self::SESSIONS)->whereIn('guest_access_id', $chunk)->delete();
             DB::table(self::ACCESSES)->whereIn('id', $chunk)->delete();
@@ -915,7 +1096,7 @@ final class GuestAccess
         return strtr(strtoupper((string) preg_replace('/[\s-]+/', '', mb_substr($code, 0, 40))), ['O' => '0', 'I' => '1', 'L' => '1']);
     }
 
-    private static function close(string $organizationId, string $accessId, string $column, string $action): bool
+    private static function close(string $organizationId, string $accessId, string $column, string $action, ?Actor $actor): bool
     {
         self::assertEnabled();
         $organizationId = self::organization($organizationId);
@@ -936,23 +1117,29 @@ final class GuestAccess
         DB::table(self::CODES)->where('guest_access_id', $accessId)->whereNull('consumed_at')->where('expires_at', '>', $now)
             ->when($column === 'locked_at', fn (Builder $q) => $q->where('reusable', false))
             ->update(['expires_at' => $now, 'updated_at' => $now]);
-        self::log($action, $organizationId, $accessId);
+        self::log($action, $organizationId, $accessId, [], $actor);
 
         return true;
     }
 
-    private static function failed(stdClass $access, CarbonImmutable $now): void
+    /**
+     * Fehlversuch zählen und nach `lock_after` sperren.
+     *
+     * @internal auch für {@see GuestStep}
+     */
+    public static function failed(stdClass $access, CarbonImmutable $now): void
     {
         DB::table(self::ACCESSES)->where('id', $access->id)->increment('failed_attempts', 1, ['updated_at' => self::stamp($now)]);
         $over = DB::table(self::ACCESSES)->where('id', $access->id)->whereNull('locked_at')
-            ->where('failed_attempts', '>=', self::setting('lock_after', 10))->exists();
+            ->where('failed_attempts', '>=', self::setting((string) $access->purpose, 'lock_after', 10))->exists();
         self::log('guest_access.failed', (string) $access->organization_id, (string) $access->id);
         if ($over) {
             self::lock((string) $access->organization_id, (string) $access->id);
         }
     }
 
-    private static function usable(stdClass $access, CarbonImmutable $now): bool
+    /** @internal auch für {@see GuestStep} und {@see GuestEntries} */
+    public static function usable(stdClass $access, CarbonImmutable $now): bool
     {
         return $access->revoked_at === null && $access->locked_at === null
             && (string) $access->expires_at > self::stamp($now)
@@ -983,7 +1170,8 @@ final class GuestAccess
         }
     }
 
-    private static function assertEnabled(): void
+    /** @internal auch für {@see GuestStep} und {@see GuestEntries} */
+    public static function assertEnabled(): void
     {
         if (! self::enabled()) {
             throw new LogicException('Der Zugang ohne Konto ist nicht eingeschaltet (eduksx.guest_access.enabled).');
@@ -993,7 +1181,8 @@ final class GuestAccess
         }
     }
 
-    private static function organization(string $organizationId): string
+    /** @internal auch für {@see GuestStep} und {@see GuestEntries} */
+    public static function organization(string $organizationId): string
     {
         if (! Str::isUuid($organizationId)) {
             throw new InvalidArgumentException('Die Organisation ist eine UUID.');
@@ -1002,16 +1191,27 @@ final class GuestAccess
         return strtolower($organizationId);
     }
 
-    private static function maxDays(): int
+    private static function maxDays(string $purpose): int
     {
-        return max(1, min(self::MAX_DAYS, self::setting('max_days', self::MAX_DAYS)));
+        return max(1, min(self::MAX_DAYS, self::setting($purpose, 'max_days', self::MAX_DAYS)));
     }
 
-    private static function setting(string $key, int $default): int
+    /**
+     * Einstellung für einen Zweck (F145 b): `purposes.<zweck>`, sonst der allgemeine Wert; nie über der Obergrenze.
+     *
+     * @internal für {@see GuestStep}
+     */
+    public static function setting(string $purpose, string $key, int $default): int
     {
-        $value = config('eduksx.guest_access.'.$key);
+        $purposes = config('eduksx.guest_access.purposes');   // Zwecke enthalten Punkte, darum kein Schlüssel in Punktschreibweise
+        $own = is_array($purposes) && is_array($purposes[$purpose] ?? null) ? ($purposes[$purpose][$key] ?? null) : null;
+        $value = is_numeric($own) && (int) $own > 0 ? $own : config('eduksx.guest_access.'.$key);
 
         $value = is_numeric($value) && (int) $value > 0 ? (int) $value : $default;
+
+        if ($key === 'code_interval') {
+            return max(self::MIN_INTERVAL, $value);
+        }
 
         return isset(self::LIMITS[$key]) ? min($value, self::LIMITS[$key]) : $value;
     }
@@ -1031,6 +1231,21 @@ final class GuestAccess
         return $row instanceof stdClass ? $row : null;
     }
 
+    private static function challenge(): string
+    {
+        return self::CHALLENGE_PREFIX.rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+    }
+
+    /**
+     * Platzhalter, bis {@see draw()} den Code erzeugt: ein Hash über Zufall, zu dem es keinen Code gibt.
+     *
+     * @internal auch für {@see GuestStep}
+     */
+    public static function undrawn(): string
+    {
+        return hash('sha256', random_bytes(32));
+    }
+
     private static function challengeHash(string $challenge): string
     {
         return hash('sha256', $challenge);
@@ -1041,7 +1256,8 @@ final class GuestAccess
         return hash('sha256', $token);
     }
 
-    private static function codeHash(string $accessId, string $code): string
+    /** @internal auch für {@see GuestStep} */
+    public static function codeHash(string $accessId, string $code): string
     {
         return hash_hmac('sha256', 'guest-access|'.$accessId.'|'.$code, self::key());
     }
@@ -1057,7 +1273,8 @@ final class GuestAccess
         return $key;
     }
 
-    private static function random(int $length): string
+    /** @internal auch für {@see GuestStep} */
+    public static function random(int $length): string
     {
         $code = '';
         for ($i = 0; $i < $length; $i++) {
@@ -1067,14 +1284,15 @@ final class GuestAccess
         return $code;
     }
 
-    private static function stamp(CarbonImmutable $time): string
+    /** @internal auch für {@see GuestStep} und {@see GuestEntries} */
+    public static function stamp(CarbonImmutable $time): string
     {
         return $time->utc()->format('Y-m-d H:i:s');
     }
 
     /** @param  array<string, string>  $details  nur IDs und Schlüssel, nie Link, Code oder Adresse */
-    private static function log(string $action, string $organizationId, string $accessId, array $details = []): void
+    private static function log(string $action, string $organizationId, string $accessId, array $details = [], ?Actor $actor = null): void
     {
-        SecurityLog::record($action, $organizationId, ['guest_access_id' => $accessId] + $details);
+        SecurityLog::record($action, $organizationId, ['guest_access_id' => $accessId] + $details, null, $actor);
     }
 }

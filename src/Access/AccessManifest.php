@@ -115,7 +115,16 @@ final class AccessManifest
     /** Endung der Aktion eines Rechts mit erhöhtem Schutz (E77 b). */
     public const PROTECTED_SUFFIX = '_protected';
 
-    private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context', self::ELEVATED, 'base_ability', self::EXPORT];
+    private const ABILITY_FIELDS = [...self::FLAGS, 'protection', 'category', 'actors', 'scope_types', 'label', 'scope_action', 'context', self::ELEVATED, 'base_ability', self::EXPORT, self::GUEST_ENTRY];
+
+    /**
+     * Kennzeichnung für die einzige Ausnahme im Zugang ohne Konto (Architektur KONZEPT-IDENT UT9 b; {@see GuestEntries}):
+     * `['purpose' => Zweck in einem Satz, 'fields' => Schlüssel der Felder]`. Nur in keiner Modulrolle.
+     */
+    public const GUEST_ENTRY = 'guest_entry';
+
+    /** Aktionen eines gekennzeichneten Rechts: je Kind und nur selbst Erfasstes, nie Liste, Suche, Druck oder Export (UT9 c, e). */
+    public const GUEST_ENTRY_ACTIONS = ['create', 'read_own', 'write_own', 'update_own', 'delete_own'];
 
     /** Freiwillige Liste der fachlichen Plattformrollen (E87, Architektur RO13 FP1); ohne Angabe leer. */
     public const FUNCTIONAL_PLATFORM_ROLES = 'functional_platform_roles';
@@ -249,6 +258,9 @@ final class AccessManifest
                 $definition = $abilities[$ability];
                 if (($definition['protection'] ?? null) === 'system') {
                     $problems[] = "Modulrolle «{$role}»: «{$ability}» hat die Schutzklasse system und gehört nur dem Plattformbetrieb (R8).";
+                }
+                if (array_key_exists(self::GUEST_ENTRY, $definition)) {
+                    $problems[] = "Modulrolle «{$role}»: «{$ability}» steht in keiner Modulrolle; es gilt nur mit einer Freigabe je Zugang (UT9 g).";
                 }
                 if (is_string($definition['category'] ?? null)) {
                     $categories[$definition['category']][] = "«{$ability}»";
@@ -450,11 +462,63 @@ final class AccessManifest
                 $problems[] = "Recht «{$name}» ist besonders schützenswert und kann nicht «system» sein (R8).";
             }
         }
-        if (($sensitive || in_array($definition['protection'] ?? null, ['privileged', 'system'], true)) && in_array('guest', $actors ?? [], true)) {
+        $guestEntry = array_key_exists(self::GUEST_ENTRY, $definition);
+        if (($sensitive || in_array($definition['protection'] ?? null, ['privileged', 'system'], true)) && in_array('guest', $actors ?? [], true) && ! $guestEntry) {
             $problems[] = "Recht «{$name}»: Ein privilegiertes oder besonders schützenswertes Recht lässt «guest» nicht zu (E44, R13).";
         }
 
-        return [...$problems, ...self::elevatedProblems($name, $definition, $actors ?? []), ...self::restrictProblems($name, $definition, $actors ?? [], $mode)];
+        return [...$problems, ...($guestEntry ? self::guestEntryProblems($name, $definition, $actors ?? [], $scopeTypes ?? []) : []), ...self::elevatedProblems($name, $definition, $actors ?? []), ...self::restrictProblems($name, $definition, $actors ?? [], $mode)];
+    }
+
+    /**
+     * Ist das Recht für die Erfassung durch abgebende Lehrpersonen ohne Konto gekennzeichnet (UT9 b)?
+     *
+     * @param  array<array-key, mixed>  $manifest
+     */
+    public static function guestEntry(array $manifest, string $ability): bool
+    {
+        $definition = is_array($manifest['abilities'] ?? null) ? ($manifest['abilities'][$ability] ?? null) : null;
+
+        return is_array($definition) && array_key_exists(self::GUEST_ENTRY, $definition);
+    }
+
+    /**
+     * Ausnahme nach UT9: feste Kombination der Eigenschaften, Zweck und Felder.
+     *
+     * @param  array<array-key, mixed>  $definition
+     * @param  list<string>  $actors
+     * @param  list<string>  $scopeTypes
+     * @return list<string>
+     */
+    private static function guestEntryProblems(string $name, array $definition, array $actors, array $scopeTypes): array
+    {
+        $problems = [];
+        foreach (['sensitive' => true, 'protection' => 'normal', 'category' => 'functional'] as $key => $value) {
+            if (($definition[$key] ?? null) !== $value) {
+                $problems[] = "Recht «{$name}»: «guest_entry» verlangt «{$key}: ".json_encode($value).'» (UT9 b).';
+            }
+        }
+        if (($definition[self::ELEVATED] ?? false) !== false) {
+            $problems[] = "Recht «{$name}»: «guest_entry» gibt es nie mit erhöhtem Schutz (UT9 b, E44).";
+        }
+        if ($actors !== [RoleClaim::GUEST]) {
+            $problems[] = "Recht «{$name}»: «guest_entry» gilt nur für «actors: guest»; die Schule erhält ein eigenes Recht (UT9 e).";
+        }
+        if (! in_array(GuestEntries::SCOPE, $scopeTypes, true)) {
+            $problems[] = "Recht «{$name}»: «guest_entry» verlangt den Geltungsbereich «".GuestEntries::SCOPE.'» (UT9 a).';
+        }
+        if (! in_array(self::action($name), self::GUEST_ENTRY_ACTIONS, true)) {
+            $problems[] = "Recht «{$name}»: «guest_entry» gilt je Kind und nur für selbst Erfasstes; zulässige Aktionen: ".implode(', ', self::GUEST_ENTRY_ACTIONS).' (UT9 c, e).';
+        }
+        $entry = $definition[self::GUEST_ENTRY];
+        $purpose = is_array($entry) ? ($entry['purpose'] ?? null) : null;
+        $fields = is_array($entry) ? self::stringList($entry['fields'] ?? null) : null;
+        if (! is_array($entry) || array_diff(array_keys($entry), ['purpose', 'fields']) !== [] || ! is_string($purpose) || trim($purpose) === '' || mb_strlen($purpose) > 200
+            || $fields === null || $fields === [] || preg_grep('/^[a-z][a-z0-9_]{0,59}$/', $fields) !== $fields) {
+            $problems[] = "Recht «{$name}»: «guest_entry» nennt «purpose» (ein Satz, höchstens 200 Zeichen) und «fields» (Schlüssel der Felder) (UT9 b).";
+        }
+
+        return $problems;
     }
 
     /** Recht für die eingeschränkte Bearbeitung (E84 a): Aktion `restrict_processing`. */

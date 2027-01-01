@@ -61,6 +61,7 @@ final class AccountReferences
         'command_requests' => ['account'],
         'role_requests' => ['target_user_id', 'requested_by_id', 'decided_by_id'],
         'access_state_entries' => ['entry_id', 'kept_from'],
+        'guest_access_entries' => ['requested_by_id', 'decided_by_id', 'ended_by_id'],
     ];
 
     /**
@@ -176,6 +177,9 @@ final class AccountReferences
             if (in_array($requests, $tables, true)) {
                 $ended += self::match(DB::table($requests), 'account', $id, $exact)->delete() + self::match(DB::table($requests), 'requested_by', $id, $exact)->delete();
             }
+        }
+        if (in_array('guest_access_entries', $tables, true)) {   // offene Anträge zur Erfassung ohne Konto (UT9 g)
+            $ended += self::match(DB::table('guest_access_entries'), 'requested_by_id', $id, $exact)->where('state', 'requested')->delete();
         }
         if (in_array('access_platform_cutover_marks', $tables, true)) {
             $ended += self::match(DB::table('access_platform_cutover_marks'), 'account_id', $id, $exact)->delete();
