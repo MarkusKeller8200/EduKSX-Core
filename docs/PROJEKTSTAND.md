@@ -1,8 +1,12 @@
 # EduKSX-Core – Projektstand
 
+> Stand 01.01.2027 (118): Version 0.20.0: Zugang ohne Konto, Tabellen, KI-Aufrufe und sicherer Abruf, Rollenkonzept bis 1.74, Inhalt siehe (117); dazu die Modulliste mit
+> allen 13 Modulen (#664). Eine Migration. **Bruch** für Module (#570, #652). Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen neu im
+> Meilenstein 0.21.0.
+>
 > Stand 01.01.2027 (117): Alle Issues für 0.20.0 umgesetzt: Zugang ohne Konto (#570) mit der Ausnahme für abgebende Lehrpersonen, Excel und CSV (#571, #572), KI-Aufrufe
 > (#576, neuer Bereich `Ai`), sicherer Abruf fremder Adressen (#652, neuer Bereich `Fetch`). Rollenkonzept 1.74 (E127, F145). Eine Migration. **Bruch** für Module, die `GuestAccess` nutzen. Durch automatische Tests belegt, nicht auf test und
-> nicht mit einem echten KI-Anbieter ausprobiert. Noch nicht veröffentlicht. Offen: Beurteilung der Fachperson (O55 bis O57).
+> nicht mit einem echten KI-Anbieter ausprobiert. Offen: Beurteilung der Fachperson (O55 bis O57).
 >
 > Stand 01.01.2027 (116): Version 0.19.0: gemeinsame Bausteine für Module, Notausgang nach AU4, Rollenkonzept bis 1.73, Inhalt siehe (115). Zwei Migrationen.
 > **Bruch** für den Betrieb (#645). Durch automatische Tests belegt, nicht auf test ausprobiert. #422, #585 und #652 bis #654 stehen neu im Meilenstein 0.20.0.

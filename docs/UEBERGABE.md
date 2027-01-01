@@ -1,6 +1,6 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **01.01.2027** – Version 0.19.0 «Gemeinsame Bausteine für Module»; nächste Version 0.20.0.
+Stand: **01.01.2027** – Version 0.20.0 «Zugang ohne Konto, Tabellen und KI»; nächste Version 0.21.0.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
@@ -17,8 +17,8 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.17.0 – Prüfungen auf test und Nacharbeiten | #613, #617, #618, #619, #623, #625, #626, #627, #630, #631, #632, #633 | alle freigegeben (31.12.2026, unten) | Erledigt |
 | 0.18.0 – Passkey-Pflicht für alle Konten | #98, #424 (Punkte 3 und 4), #437, #573, #594, #638, #639, #640, #641 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
-| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (01.01.2027, unten) bis auf #422 und #585; Merge und Release je mit eigener Kachel | In Arbeit |
-| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #662 | alle noch `triage` | Offen |
+| 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
+| 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #662, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | alle noch `triage` | Offen |
 | 0.22.0 – Papierkorb, Auskunft und Inhaltsregeln | #657, #658, #659 | alle noch `triage` | Offen |
 | 0.23.0 – Schnittstellen und Dokumente | #650, #651, #655 | alle noch `triage` | Offen |
 
@@ -29,11 +29,11 @@ Auftrag von Markus vom 01.01.2027: alle Issues in 0.20.0 freigeben und umsetzen.
 
 | Issue | Umfang und Entscheid | Status |
 | --- | --- | --- |
-| #570 | Zugang ohne Konto, sieben Punkte, dazu Eltern ohne Brief und die Ausnahme nach UT9; Nr. 4 per Kachel «Nur Versuche aus der Anmeldung» (Rollenkonzept 1.74, E127, F145). Eine Migration, **Bruch** | In Arbeit |
-| #571 | Excel und CSV lesen: `table()`, `sheets()`, weitere Grenzen | In Arbeit |
-| #572 | Tabellen nur im Arbeitsspeicher, `singleLine` für CSV | In Arbeit |
-| #576 | Bereich `Ai`; `anthropic-ai/sdk` optional (Apache-2.0, regelmässige Releases, geprüft 01.01.2027) | In Arbeit |
-| #652 | Bereich `Fetch`, per Kachel «Nur #652 freigeben» vom 01.01.2027; eine Adressregel mit `SmtpHost`; #653 und #654 in 0.21.0 | In Arbeit |
+| #570 | Zugang ohne Konto, sieben Punkte, dazu Eltern ohne Brief und die Ausnahme nach UT9; Nr. 4 per Kachel «Nur Versuche aus der Anmeldung» (Rollenkonzept 1.74, E127, F145). Eine Migration, **Bruch** | Erledigt |
+| #571 | Excel und CSV lesen: `table()`, `sheets()`, weitere Grenzen | Erledigt |
+| #572 | Tabellen nur im Arbeitsspeicher, `singleLine` für CSV | Erledigt |
+| #576 | Bereich `Ai`; `anthropic-ai/sdk` optional (Apache-2.0, regelmässige Releases, geprüft 01.01.2027) | Erledigt |
+| #652 | Bereich `Fetch`, per Kachel «Nur #652 freigeben» vom 01.01.2027; eine Adressregel mit `SmtpHost`; #653 und #654 in 0.21.0 | Erledigt |
 
 | Offener Punkt | Status |
 | --- | --- |
@@ -44,7 +44,7 @@ Auftrag von Markus vom 01.01.2027: alle Issues in 0.20.0 freigeben und umsetzen.
 | In EduKSX-Architektur nachführen: Status zu UT9, RO21 c, E103 c und KONZEPT-CORE 4.3a | Offen |
 | KI-Aufrufe wurden nur mit nachgestellten Antworten getestet, nicht mit einem echten Anbieter | Offen |
 
-Nummern: vergeben sind Rollenkonzept 1.74, E127, F145, Risiken 60 bis 64, O55 bis O57 und PROJEKTSTAND 117; AS22 ist frei. PROJEKTSTAND 118 ist für das Release 0.20.0 vorgesehen.
+Nummern: vergeben sind Rollenkonzept 1.74, E127, F145, Risiken 60 bis 64, O55 bis O57 und PROJEKTSTAND 118; AS22 ist frei. Der nächste PROJEKTSTAND ist 119.
 
 ### Freigabe für 0.19.0 (01.01.2027)
 
@@ -62,8 +62,9 @@ eine eigene Kachel. Nächste freie Nummern: Rollenkonzept 1.74, E127, F145, Risi
 | #598, #609 | Grund bei der Testmail, eine Adressregel für SMTP-Server (F144 f) | Erledigt |
 | #644 | Systemübersicht im Testhost. Für Anmeldung, Konten, Rechte, Einstellungen und Protokoll liefert er bewusst keine Daten | Erledigt |
 | #645 | Notausgang nach AU4, eine Migration; F142 g ist damit entschieden (F144 g) | Erledigt |
-| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test; per Kachel vom 01.01.2027 auf 0.20.0 verschoben | Offen |
-| #652, #653, #654 | nach der Freigabe erfasst, `triage`; per Kachel vom 01.01.2027 auf 0.20.0 verschoben | Offen |
+| #422, #585 | nichts zu bauen: Fachperson, Versuche auf test; heute 0.21.0 | Offen |
+| #652 | nach der Freigabe erfasst; in 0.20.0 gebaut | Erledigt |
+| #653, #654 | nach der Freigabe erfasst; in 0.21.0 | Offen |
 
 | Folgearbeit | Status |
 | --- | --- |
@@ -208,7 +209,7 @@ Reihenfolge für den Bau: wie in der Tabelle. Bis #426 je Issue ein Pull Request
 | #563, Schritt 2 | umgesetzt (F139 i bis o), eine Migration (`access_platform_cutover_marks`). Module zeigen drei neue Gründe beim Moduswechsel an und passen eine überschriebene Ansicht `access.platform` an. EduKSX-Ident muss im Token `valid_from` der Plattformrolle nennen, sonst kann niemand bestätigen | Erledigt |
 | #566 | umgesetzt ([Anleitung](ANLEITUNG-MANDANTENTRENNUNG.md)), nichts von selbst eingeschaltet, keine Migration. Vier Tabellen des Core bleiben ohne Richtlinie (Entscheid vom 31.12.2026). Offen: Lasttest vor dem ersten Einsatz, PgBouncer in der CI (Workflows starten ihn nicht, `PgBouncerTest` dort übersprungen) | Erledigt |
 | #568 | umgesetzt mit #561: verkürzte und volle Form einer beendeten Zuweisung geben kein Recht, Suchtreffer und Profil «escola-dossier» 1.1 übernommen. Darum nicht mehr von EduKSX-Ident #230 abhängig | Erledigt |
-| #585 | offene Belege auf test aus 0.14.0 und 0.15.0 (#514, #516, #530), per Kachel vom 31.12.2026 auf 0.16.0 verschoben, heute 0.20.0 | Offen |
+| #585 | offene Belege auf test aus 0.14.0 und 0.15.0 (#514, #516, #530), per Kachel vom 31.12.2026 auf 0.16.0 verschoben, heute 0.21.0 | Offen |
 
 ### Zuweisungen (#429, 28.12.2026)
 
@@ -231,6 +232,18 @@ Vorgezogen per Kachel von Markus vom 28.12.2026, weil EduKSX-Time 0.2.0 darauf w
 | Punkte 3 und 4: Verknüpfen mit Passkey (PP8), Lernende (PL1 bis PL13), siehe «Freigabe für 0.18.0» | Im Test |
 | Nachtrag zu PP10 in EduKSX-Architektur: Beginn der Frist und Beleg beim ersten Einrichten (F140 b, c) | Offen |
 | Nach dem Release den Thread von EduKSX-Time informieren | Offen |
+
+## Stand 0.20.0, Übergabe vom 01.01.2027
+
+Gebaut in PR #661 (dazu #665), gemergt per Kachel und Release freigegeben von Markus am 01.01.2027. Nächste freie Nummern: siehe «Freigabe für 0.20.0».
+
+| Punkt | Status |
+| --- | --- |
+| Niedrigste erlaubte Paketversionen: Untergrenze für `php-http/discovery` ergänzt (#576) | Erledigt |
+| Alle Issues der Tabelle «Freigabe für 0.20.0»: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert (#585) | Erledigt |
+| Job «module» vor dem Release: in Glossary (16) und Ident (132) dieselben Fehlschläge wie mit 0.19.0; das Ergebnis der Registry steht im Pull Request «Version 0.20.0» | Erledigt |
+| Module anpassen: siehe «Bruch» und «Im Modul» im CHANGELOG zu 0.20.0 | Offen |
+| Erfassung besonders schützenswerter Angaben ohne Konto erst nach der Beurteilung einschalten (O55) | Offen |
 
 ## Stand 0.19.0, Übergabe vom 01.01.2027
 
@@ -293,8 +306,8 @@ stehen beim Stand 0.16.0.
 | Punkt | Status |
 | --- | --- |
 | Alle Issues der Tabelle «Freigabe für 0.15.0»: umgesetzt und durch automatische Tests belegt, nicht auf test ausprobiert | Erledigt |
-| Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.20.0) | Offen |
-| #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.20.0 | Offen |
+| Fehlende Belege auf test, auch zu #514, #516 und #530: #585 (0.21.0) | Offen |
+| #422: Seite «Schulpräsidium» ist enthalten; die Beurteilung der Fachperson (Frage 20) fehlt, das Issue steht in 0.21.0 | Offen |
 | Weitere Befehle nach §8o (F136 i): #617; Sperren von Konten aus Ident mit mehreren Organisationen (F137 j): #618; beide in 0.17.0 umgesetzt | Erledigt |
 | #566: Lasttest vor dem ersten Einsatz, PgBouncer in der CI: #619 | Offen |
 | #616: Kontoverwaltung scheitert in EduKSX-Glossary (eigene Tabelle `role_requests`), gefunden im Nachtlauf nach dem Release. Korrektur mit PR #620, ausgeliefert mit 0.16.0 (Entscheid von Markus per Kachel vom 31.12.2026, kein 0.15.1) | Erledigt |

@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.20.0] – 2027-01-01
+
 ### Hinzugefügt
 - **Zugang ohne Konto (#570, KONZEPT-ROLLEN F145):** Link tauschen, ohne dass der Brief neu verschickt werden muss (`replaceLink()`); auf Wunsch der Eltern ohne
   Zugangscode weiter (`endAccessCode()`); Fristen und Grenzen je Zweck (`eduksx.guest_access.purposes`); zusätzlicher Code in der laufenden Sitzung
