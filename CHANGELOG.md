@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.19.0] – 2027-01-01
+
 ### Hinzugefügt
 - **Ereignisse an andere Module senden (#591):** `Events\EventOutbox` legt ein Ereignis mit der Änderung zusammen ab und stellt es signiert zu, der Reihe nach und
   mit Wiederholung. Nur Kennungen, keine Inhalte; ab Werk aus. **Migration:** Tag `eduksx-outbox-migrations`. **Im Modul:** Empfänger in `eduksx.outbox` eintragen.
