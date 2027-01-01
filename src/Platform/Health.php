@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Platform;
 
 use Closure;
+use EduKSX\Core\Erasure\ErasureGuard;
 use EduKSX\Core\Module;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,8 @@ use Throwable;
  * `degraded`, 503 bei `fail`. Meldungen sind feste Texte – nie Ausnahmetexte, Hostnamen, Personendaten oder
  * Geheimnisse; Einzelheiten stehen im Protokoll.
  *
- * Eingebaute Prüfungen: database, migrations (kritisch), queue, storage. Eigene Prüfung im Modul, z. B. im
+ * Eingebaute Prüfungen: database, migrations (kritisch), queue, storage, dazu immer deletion_register (kritisch), sobald der
+ * Wächter über das Löschregister läuft ({@see ErasureGuard}, #653). Eigene Prüfung im Modul, z. B. im
  * AppServiceProvider (Namen nur aus dem Schema: ident, deletion_register, oder eingebaute ersetzen):
  *
  *     Health::register('ident', fn () => HealthResult::ok());
@@ -50,7 +52,8 @@ final class Health
     public static function report(): array
     {
         $checks = [];
-        $names = array_values(array_unique(array_merge((array) config('eduksx.health.checks', []), array_keys(self::$custom))));
+        $guarded = ! isset(self::$custom['deletion_register']) && rescue(fn (): bool => ErasureGuard::active(), false, false);   // ohne Datenbank meldet «database»
+        $names = array_values(array_unique([...(array) config('eduksx.health.checks', []), ...($guarded ? ['deletion_register'] : []), ...array_keys(self::$custom)]));
         foreach ($names as $name) {
             $started = hrtime(true);
             try {
@@ -62,7 +65,7 @@ final class Health
             $checks[$name] = $result->toArray((int) ((hrtime(true) - $started) / 1_000_000));
         }
 
-        $critical = (array) config('eduksx.health.critical', ['database', 'migrations']);
+        $critical = [...(array) config('eduksx.health.critical', ['database', 'migrations']), ...($guarded ? ['deletion_register'] : [])];
         $status = 'ok';
         foreach ($checks as $name => $check) {
             if ($check['status'] === 'fail' && in_array($name, $critical, true)) {
@@ -99,6 +102,7 @@ final class Health
             'migrations' => self::migrations(),
             'queue' => self::queue(),
             'storage' => self::storage(),
+            'deletion_register' => self::deletionRegister(),
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
@@ -121,6 +125,13 @@ final class Health
         $pending = array_diff(array_keys($files), $migrator->getRepository()->getRan());
 
         return $pending === [] ? HealthResult::ok() : HealthResult::fail(count($pending).' Migration(en) ausstehend.');
+    }
+
+    private static function deletionRegister(): HealthResult
+    {
+        $status = ErasureGuard::active() ? ErasureGuard::status() : ErasureGuard::OK;
+
+        return $status === ErasureGuard::OK ? HealthResult::ok() : HealthResult::fail(ErasureGuard::MESSAGES[$status]);
     }
 
     private static function queue(): HealthResult

@@ -443,6 +443,19 @@ return [
     ],
 
     /*
+    | Wächter über das Löschregister (#653, Erasure\ErasureGuard; Migration eduksx-erasure-migrations): Kam die Datenbank aus einer
+    | Sicherung zurück und ist das Register nicht angewendet, antwortet das Modul mit 503, Zeitplan und Warteschlange warten.
+    | Ausnahmen: `paths` (Muster wie bei $request->is()), `tasks` (Namen geplanter Läufe; ab Werk nur solche, die Rechte beenden)
+    | und `queue` (true: Warteschlange läuft weiter). Nur aufnehmen, was keine Personendaten zeigt oder ändert.
+    */
+    'erasure_guard' => [
+        'enabled' => env('EDUKSX_ERASURE_GUARD', true),
+        'paths' => ['health', 'up', 'metrics', 'robots.txt', '.well-known/*'],
+        'tasks' => ['eduksx-debug-expire', 'eduksx-emergency-expire', 'eduksx-emergency-grants-expire'],
+        'queue' => false,
+    ],
+
+    /*
     | Ruheregister der lokalen Zuweisungen neben Ident (Rollenkonzept F108 m; Access\RestRegister): Bau wie das
     | Löschregister, aber eigener Schlüssel (`php artisan eduksx:ruheregister --schluessel`) und eigene Ablage ausserhalb
     | des Speichers des Moduls. Pflicht für lokale Zuweisungen neben Ident im Betrieb. `backup_days`: Alter der ältesten Sicherung,

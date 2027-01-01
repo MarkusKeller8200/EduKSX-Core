@@ -6,6 +6,7 @@ use EduKSX\Core\Database\OrganizationJob;
 use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Database\TableKind;
 use EduKSX\Core\Database\TableKinds;
+use EduKSX\Core\Erasure\ErasureGuard;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\ScopeToOrganization;
@@ -69,6 +70,9 @@ final class RowSecurityTest extends TestCase
             DB::statement('create role '.self::ROLE.' nosuperuser nobypassrls');
             DB::statement('grant usage on schema public to '.self::ROLE);
             DB::statement('grant select, insert, update, delete on rls_notes to '.self::ROLE);
+            if (Schema::hasTable(ErasureGuard::TABLE)) {   // liegt von einem früheren Test da; das Modul liest sie bei jeder Anfrage (#653)
+                DB::statement('grant select, insert, update on '.ErasureGuard::TABLE.' to '.self::ROLE);
+            }
             DB::statement('set role '.self::ROLE);
         }
     }

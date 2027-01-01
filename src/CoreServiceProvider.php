@@ -88,6 +88,7 @@ use EduKSX\Core\Console\VersionJsonCommand;
 use EduKSX\Core\Database\CacheTable;
 use EduKSX\Core\Database\JobOrganization;
 use EduKSX\Core\Database\RowSecurity;
+use EduKSX\Core\Erasure\ErasureGuard;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\EventOutbox;
 use EduKSX\Core\Events\IdentAccountEvents;
@@ -134,6 +135,7 @@ use EduKSX\Core\Http\Middleware\EndFederatedSession;
 use EduKSX\Core\Http\Middleware\EnsureAdminPage;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
 use EduKSX\Core\Http\Middleware\NoStoreWhenAuthenticated;
+use EduKSX\Core\Http\Middleware\RequireAppliedErasureRegister;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
 use EduKSX\Core\Http\Middleware\ScopeToOrganization;
 use EduKSX\Core\Http\Middleware\SearchIndexHeaders;
@@ -168,6 +170,7 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandStarting;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Http\Kernel;
@@ -178,6 +181,7 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Mail\MailManager;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
@@ -307,6 +311,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/erasure' => database_path('migrations')], 'eduksx-erasure-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/passkeys' => database_path('migrations')], 'eduksx-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/sign-in-environment' => database_path('migrations')], 'eduksx-sign-in-environment-migrations');
@@ -497,6 +502,21 @@ final class CoreServiceProvider extends ServiceProvider
             }
         });
 
+        // Wächter über das Löschregister (#653): Zeitplan und Warteschlange warten, bis es angewendet ist. Erst beim Start von
+        // schedule:run, dann stehen auch die Läufe des Moduls fest
+        Event::listen(CommandStarting::class, function (CommandStarting $event): void {
+            // im Dauerlauf fragt die Warteschlange selbst (Looping), mit --once nicht
+            if ($event->command === 'queue:work' && $event->input->hasParameterOption('--once') && config('eduksx.erasure_guard.queue', false) !== true && ! ErasureGuard::applied()) {
+                throw new \RuntimeException(ErasureGuard::MESSAGES[ErasureGuard::status()]);
+            }
+            if ($event->command === 'schedule:run') {
+                foreach ($this->app->make(Schedule::class)->events() as $task) {
+                    $task->when(fn (): bool => ErasureGuard::allows($task));
+                }
+            }
+        });
+        Event::listen(Looping::class, fn (): ?false => config('eduksx.erasure_guard.queue', false) === true || ErasureGuard::applied() ? null : false);
+
         // Konten aus Ident (#184): Sperre, Löschung und gelöschte Organisation an das Kontomodell des Moduls
         if (IdentAccountEvents::enabled()) {
             IdentAccountEvents::listen();
@@ -617,6 +637,7 @@ final class CoreServiceProvider extends ServiceProvider
             $kernel->prependMiddleware(AssignRequestId::class);
             $kernel->pushMiddleware(SecurityHeaders::class);
             $kernel->pushMiddleware(CountRequests::class);
+            $kernel->pushMiddleware(RequireAppliedErasureRegister::class);   // #653, nach den Kopfzeilen: Auch die 503 trägt sie
             // S6: ausserhalb der Produktion immer noindex; in der Produktion nur mit eingeschaltetem Helfer (#209)
             if (SearchIndex::active() || ! Module::isProduction()) {
                 $kernel->pushMiddleware(SearchIndexHeaders::class);

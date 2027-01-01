@@ -667,6 +667,12 @@ final class DataClasses
             'created_at' => DataClass::Internal,
             'updated_at' => DataClass::Internal,
         ],
+        'erasure_register_state' => [
+            'id' => DataClass::Internal,
+            'position' => DataClass::Internal,
+            'created_at' => DataClass::Internal,
+            'updated_at' => DataClass::Internal,
+        ],
         'access_ident_transitions' => [
             'id' => DataClass::Internal,
             'organization_id' => DataClass::Internal,

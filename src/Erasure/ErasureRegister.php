@@ -4,6 +4,7 @@ namespace EduKSX\Core\Erasure;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\RowSecurity;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Support\Facades\DB;
@@ -53,6 +54,11 @@ final class ErasureRegister
 
     private const CHUNK = 500;
 
+    /** Zeilen des Registers über sich selbst: Löschung abgebrochen (ID ist der Hash ihrer Zeile), nach einem Notfall neu begonnen. */
+    private const VOID = 'void';
+
+    private const RESTARTED = 'restarted';
+
     /** @var array<string, list<string>> */
     private static array $targets = [];
 
@@ -94,7 +100,7 @@ final class ErasureRegister
         }
 
         $entry = new ErasureEntry($kind, $id, ($at ?? CarbonImmutable::now())->utc(), $reason);
-        self::file()->append($entry->toArray());
+        ErasureGuard::append($entry->toArray());
 
         return $entry;
     }
@@ -146,6 +152,8 @@ final class ErasureRegister
      *
      * @param  CarbonImmutable|null  $backupCreatedAt  Zeitpunkt der zurückgespielten Sicherung; älter als der Stichtag → Abbruch
      * @return array<string, int> entfernte Zeilen je Ziel («tabelle.spalte» bzw. «art:extern»)
+     *
+     * @throws ErasureRegisterUnavailable
      */
     public static function apply(?CarbonImmutable $backupCreatedAt = null, ?string $connection = null): array
     {
@@ -154,18 +162,162 @@ final class ErasureRegister
             throw new ErasureRegisterUnavailable('Die Sicherung ist älter als der Stichtag des Löschregisters; Wiederherstellen nur über den Notfallweg N3.');
         }
 
-        /** @var array<string, array<string, true>> $ids */
+        ErasureGuard::assertComplete($connection);
+
+        return self::applyAll($connection);
+    }
+
+    /**
+     * Notfallweg (#653), wenn das Register fehlt, gekürzt oder unlesbar ist (KONZEPT-NOTFALL N1, N3): anwenden, was sich noch
+     * lesen lässt, und damit ein neues beginnen, mit heutigem Stichtag; ältere Sicherungen sind danach gesperrt. Das bisherige
+     * bleibt in einem Unterordner. Was fehlte, gleicht der Betrieb von Hand mit Ident und den Gesuchen ab.
+     *
+     * @param  string  $reference  Geschäftsnummer des Auftrags
+     * @param  bool  $keyLost  der Schlüssel des bisherigen Registers ist verloren: Dessen Einträge lassen sich nicht mehr anwenden
+     * @return array{applied: array<string, int>, entries: int}
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public static function recover(string $reference, bool $keyLost = false): array
+    {
+        if (preg_match('/^[A-Za-z0-9][A-Za-z0-9.\/_-]{2,59}$/D', $reference) !== 1) {
+            throw new InvalidArgumentException('Die Geschäftsnummer besteht aus 3 bis 60 Buchstaben, Ziffern und . / _ -, ohne Namen und Adressen.');
+        }
+        if (! self::enabled()) {
+            throw new ErasureRegisterUnavailable('Löschregister: Der Schlüssel (EDUKSX_ERASURE_KEY) fehlt oder ist ungültig. Zuerst den bisherigen Schlüssel einsetzen; nur wenn er verloren ist, einen neuen.');
+        }
+        ErasureGuard::forget();
+        if (ErasureGuard::status() !== ErasureGuard::BROKEN) {
+            throw new ErasureRegisterUnavailable('Löschregister: Der Notfallweg ist nicht nötig, das Register ist vollständig und lesbar.');
+        }
+        if (! $keyLost && self::file()->tipNeedsOtherKey()) {
+            throw new ErasureRegisterUnavailable('Löschregister: Die letzte Zeile gehört zu einem anderen Schlüssel. Den bisherigen einsetzen (auch unter eduksx.erasure.previous_keys); nur wenn er verloren ist, mit --schluessel-verloren.');
+        }
+        // was sich bis zur ersten unlesbaren Zeile lesen lässt, zuerst anwenden: Bricht es ab, bleibt das bisherige Register stehen
+        $entries = [];
+        try {
+            foreach (self::file()->read() as $hash => $data) {
+                if (($data['kind'] ?? null) === self::VOID) {
+                    unset($entries[is_string($data['id'] ?? null) ? $data['id'] : '']);
+                } elseif (($data['kind'] ?? null) !== self::RESTARTED) {
+                    $entries[$hash] = self::entry($data);
+                }
+            }
+        } catch (ErasureRegisterUnavailable) {
+            // der Rest ist verloren
+        }
+        $counts = self::erase(self::ids($entries), null);
+        // immer neu beginnen, auch bei gültiger Kette: Der neue Stichtag sperrt Sicherungen von vor den verlorenen Löschungen,
+        // und die erste Zeile zeigt, dass davor etwas fehlen kann
+        self::file()->archive();
+        self::file()->initialize();
+        self::file()->append(self::line(self::RESTARTED, $reference));
+        foreach ($entries as $entry) {
+            self::file()->append($entry->toArray());
+        }
+        ErasureGuard::applyUntil(self::file()->position());
+        if (SecurityLog::installed()) {
+            SecurityLog::step('erasure.recovered', null, 'ok', null, ['rows' => array_sum($counts), 'entries' => count($entries)], $reference, new Actor('console'));
+        }
+
+        return ['applied' => $counts, 'entries' => count($entries)];
+    }
+
+    /**
+     * Zeile einer abgebrochenen Löschung widerrufen.
+     *
+     * @internal
+     *
+     * @return array{0: string, 1: string} Hash der Zeile davor und der eigenen
+     */
+    public static function void(string $line): array
+    {
+        return self::file()->append(self::line(self::VOID, $line));
+    }
+
+    /**
+     * Begann das Register nach einem Notfall neu ({@see recover()})?
+     *
+     * @internal
+     */
+    public static function restarted(): bool
+    {
+        if (self::file()->started()) {
+            foreach (self::file()->read() as $data) {
+                return ($data['kind'] ?? null) === self::RESTARTED;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return array<string, string> */
+    private static function line(string $kind, string $id): array
+    {
+        $now = CarbonImmutable::now('UTC')->toIso8601ZuluString();
+
+        return ['kind' => $kind, 'id' => $id, 'at' => $now, 'reason' => $kind, 'w' => $now];
+    }
+
+    /**
+     * Wie viele Zeilen {@see apply()} je Ziel in der Datenbank löschen würde; ändert nichts.
+     *
+     * @return array<string, int>
+     *
+     * @throws ErasureRegisterUnavailable
+     */
+    public static function preview(): array
+    {
+        ErasureGuard::assertComplete();
+
+        return self::erase(self::ids(self::read()), null, true);
+    }
+
+    /**
+     * @param  iterable<ErasureEntry>  $entries
+     * @return array<string, array<string, true>>
+     */
+    private static function ids(iterable $entries): array
+    {
         $ids = [];
-        foreach (self::read() as $entry) {
+        foreach ($entries as $entry) {
             $ids[$entry->kind][$entry->id] = true;
         }
 
+        return $ids;
+    }
+
+    /** @return array<string, int> */
+    private static function applyAll(?string $connection): array
+    {
+        $guarded = $connection === null || self::isDefault($connection);
+        $counts = [];
+        for ($i = 0; $i < 5; $i++) {
+            $position = self::file()->position();   // vor dem Lesen: was danach dazukommt, verlangt eine weitere Runde
+            foreach (self::erase(self::ids(self::read()), $connection) as $target => $count) {
+                $counts[$target] = ($counts[$target] ?? 0) + $count;
+            }
+            // kam während des Anwendens eine Löschung dazu: nochmals, sonst bliebe sie der Datenbank unbekannt
+            if (! $guarded || ErasureGuard::applyUntil($position, $connection)) {
+                break;
+            }
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, array<string, true>>  $ids
+     * @return array<string, int>
+     */
+    private static function erase(array $ids, ?string $connection, bool $count = false): array
+    {
         $schema = Schema::connection($connection);
         $db = DB::connection($connection);
         $counts = [];
         try {
             // alles oder nichts: ein Fehler mitten im Lauf hinterlässt keinen Teilstand in der Datenbank
-            $db->transaction(function () use ($ids, $schema, $db, &$counts): void {
+            $db->transaction(function () use ($ids, $schema, $db, $count, &$counts): void {
                 foreach ($ids as $kind => $set) {
                     $list = array_map('strval', array_keys($set));
                     foreach (self::targetsFor($kind) as $target) {
@@ -182,11 +334,14 @@ final class ErasureRegister
                             if (isset($m[3], $m[4])) {
                                 $query->where($m[3], $m[4]);
                             }
-                            $counts[$target] += $query->delete();
+                            $counts[$target] += $count ? $query->count() : $query->delete();
                         }
                     }
                 }
             });
+            if ($count) {
+                return $counts;
+            }
             foreach (array_keys($ids) as $kind) {
                 if (isset(self::$callbacks[$kind])) {
                     $counts[$kind.':extern'] = (self::$callbacks[$kind])(array_map('strval', array_keys($ids[$kind])), $connection);   // die Verbindung zählt mit Row-Level Security (#566)
@@ -276,6 +431,12 @@ final class ErasureRegister
         } catch (ErasureRegisterUnavailable $e) {
             $rows = [['name' => 'Eingerichtet', 'status' => 'error', 'hint' => $e->getMessage().' Einrichten: eduksx:loeschregister --einrichten.', 'public' => 'Das Löschregister ist nicht lesbar oder nicht eingerichtet. Einrichten: eduksx:loeschregister --einrichten.']];
         }
+        $status = ErasureGuard::active() ? ErasureGuard::status() : null;
+        $rows[] = match (true) {
+            $status === ErasureGuard::OK => ['name' => 'Datenbank', 'status' => 'ok', 'hint' => ErasureGuard::MESSAGES[$status]],
+            $status !== null => ['name' => 'Datenbank', 'status' => 'error', 'hint' => ErasureGuard::MESSAGES[$status]],
+            default => ['name' => 'Datenbank', 'status' => 'warning', 'hint' => 'Der Wächter ist aus: Eine Datenbank, die ohne eduksx:wiederherstellen zurückkommt, bleibt unbemerkt (Migration eduksx-erasure-migrations, EDUKSX_ERASURE_GUARD).'],
+        };
         $storage = rtrim(realpath(storage_path()) ?: storage_path(), '/').'/';
         $directory = rtrim(realpath(self::directory()) ?: self::directory(), '/').'/';
         $rows[] = str_starts_with($directory, $storage)
@@ -291,15 +452,30 @@ final class ErasureRegister
         return base64_encode(sodium_crypto_secretbox_keygen());
     }
 
-    /** @return iterable<ErasureEntry> */
+    /** @return iterable<ErasureEntry> ohne Zeilen abgebrochener Löschungen */
     public static function read(): iterable
     {
+        $void = [];
         foreach (self::file()->read() as $data) {
-            if (! is_string($data['kind'] ?? null) || ! is_string($data['id'] ?? null) || ! is_string($data['at'] ?? null) || ! is_string($data['reason'] ?? null)) {
-                throw new ErasureRegisterUnavailable('Löschregister enthält eine Zeile, die sich nicht entschlüsseln lässt.');
+            if (($data['kind'] ?? null) === self::VOID) {
+                $void[(string) ($data['id'] ?? '')] = true;
             }
-            yield new ErasureEntry($data['kind'], $data['id'], CarbonImmutable::parse($data['at'])->utc(), $data['reason']);
         }
+        foreach (self::file()->read() as $hash => $data) {
+            if (! isset($void[$hash]) && ! in_array($data['kind'] ?? null, [self::VOID, self::RESTARTED], true)) {
+                yield self::entry($data);
+            }
+        }
+    }
+
+    /** @param  array<array-key, mixed>  $data */
+    private static function entry(array $data): ErasureEntry
+    {
+        if (! is_string($data['kind'] ?? null) || ! is_string($data['id'] ?? null) || ! is_string($data['at'] ?? null) || ! is_string($data['reason'] ?? null)) {
+            throw new ErasureRegisterUnavailable('Löschregister enthält eine Zeile, die sich nicht entschlüsseln lässt.');
+        }
+
+        return new ErasureEntry($data['kind'], $data['id'], CarbonImmutable::parse($data['at'])->utc(), $data['reason']);
     }
 
     /** @return list<string> */
@@ -313,12 +489,13 @@ final class ErasureRegister
 
     private static function assertKind(string $kind): void
     {
-        if (preg_match(self::KIND_PATTERN, $kind) !== 1) {
+        if (preg_match(self::KIND_PATTERN, $kind) !== 1 || in_array($kind, [self::VOID, self::RESTARTED], true)) {
             throw new InvalidArgumentException("Art «{$kind}» passt nicht zum Muster (Kleinbuchstaben, z. B. person).");
         }
     }
 
-    private static function file(): SealedRegister
+    /** @internal */
+    public static function file(): SealedRegister
     {
         return new SealedRegister('Löschregister', self::FORMAT, self::directory(), 'eduksx.erasure', 'EDUKSX_ERASURE_KEY', 'eduksx-erasure');
     }
