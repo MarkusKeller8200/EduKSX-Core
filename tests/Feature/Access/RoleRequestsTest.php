@@ -207,6 +207,7 @@ final class RoleRequestsTest extends TestCase
     /** #678: Ab Werk 30 Tage, nie länger; entschiedene und verfallene Anträge verschwinden nach 30 Tagen, auch bei längerer Einstellung (#679). */
     public function test_frist_30_tage_und_loeschung_nach_30_tagen(): void
     {
+        $this->freezeSecond();   // sonst entscheidet ein Sekundenwechsel, ob die Frist schon um ist
         config(['eduksx.role_requests.valid_days' => 90]);
         $this->assertSame(30, RoleRequests::validDays());
         config(['eduksx.role_requests.valid_days' => null]);
