@@ -13,6 +13,7 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\OffersAccount;
 use EduKSX\Core\Federation\ProfileClaims;
+use EduKSX\Core\Federation\ProfileRefresh;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -44,6 +45,7 @@ final class FederationAccountController
         return self::noStore(response()->view((string) config('eduksx.federation.account_view', 'eduksx::federation-account'), [
             'notice' => $offer->notice,
             'claims' => ProfileClaims::accountClaims(),
+            'updates' => ProfileRefresh::enabled(),
             'action' => route('eduksx.federation.account.confirm'),
             'cancel' => route('eduksx.federation.account.cancel'),
             'link' => route('eduksx.federation.account.link'),

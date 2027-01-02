@@ -28,6 +28,9 @@
         <dd>{{ $notice->rights }}</dd>
     </dl>
     <p><a href="{{ $notice->privacyUrl }}" target="_blank" rel="noopener noreferrer">{{ __('eduksx::auth.federation_account_privacy') }}</a></p>
+    @if ($updates ?? false)
+        <p>{{ __('eduksx::auth.federation_account_updates') }}</p>
+    @endif
     <p>{{ __('eduksx::auth.federation_account_time') }}</p>
     <form method="post" action="{{ $action }}">
         @csrf

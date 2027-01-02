@@ -88,6 +88,7 @@ final class TableKinds
         'identity_link_blocks' => TableKind::Helper,    // Neuverknüpfen gesperrt bis zur Freigabe (#453); ohne Kennung der Identität
         'identity_link_requests' => TableKind::Helper,   // Anfragen an die Kontoverwaltung nach dem Lösen (#500), nur als HMAC
         'identity_link_block_identities' => TableKind::Helper,   // gelöste Identitäten zu einer Sperre (#497), nur als HMAC
+        'identity_profile_refreshes' => TableKind::Helper,   // Angaben aus Ident nachführen (#686); nie Werte
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
         'ident_reconciliation_marks' => TableKind::Helper,     // Bestandsabgleich (#310): Vermerke aus Schritt 1, ohne Subjekt
         'ident_reconciliation_runs' => TableKind::Helper,      // Läufe mit Zahlen, keine Personendaten

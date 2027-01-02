@@ -533,6 +533,15 @@ final class DataClasses
             'identity_key' => DataClass::Personal,   // HMAC: ohne App-Schlüssel nicht auf die Identität zurückzuführen (#497)
             'expires_at' => DataClass::Internal,
         ],
+        'identity_profile_refreshes' => [
+            'account_id' => DataClass::Internal,
+            'marked_at' => DataClass::Internal,
+            'attempts' => DataClass::Internal,
+            'last_attempt_at' => DataClass::Internal,
+            'name_origin' => DataClass::Internal,
+            'email_origin' => DataClass::Internal,
+            'address_changed_at' => DataClass::Internal,
+        ],
         'identity_links' => [
             'id' => DataClass::Internal,
             'issuer' => DataClass::Internal,

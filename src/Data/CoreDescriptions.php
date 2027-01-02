@@ -81,6 +81,7 @@ final class CoreDescriptions
         'identity_link_blocks' => ['Gesperrte Verknüpfungen: nach dem Lösen durch die Kontoverwaltung oder solange offen ist, wem das Konto gehört', 'Plattform', 'gelöscht mit der Klärung, der neuen Verknüpfung oder dem Konto (KONZEPT-ANMELDUNG §4a, VK4, VK8)'],
         'identity_link_requests' => ['Anfragen an die Kontoverwaltung, wenn eine Person ihr bisheriges Konto nach dem Lösen nicht selbst bestätigen kann', 'Plattform', 'gelöscht mit der nächsten Verknüpfung oder dem Konto, spätestens nach 7 Tagen; Löschung täglich (KONZEPT-ANMELDUNG §4a, VK4 b)'],
         'identity_link_block_identities' => ['Gelöste Identitäten zu einer Sperre: bis zur Freigabe entsteht für sie kein neues Konto', 'Plattform', 'gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen; Löschung täglich (KONZEPT-ANMELDUNG §4a, VK4; KONZEPT-ROLLEN GR5)'],
+        'identity_profile_refreshes' => ['Herkunft von Name und Adresse eines Kontos und Merkmal «Angaben prüfen» nach einer Meldung aus Ident', 'Plattform', 'gelöscht mit dem Konto; Merkmal und Zähler enden mit der Antwort oder dem Lösen der Verknüpfung, die Übernahme einer neuen Adresse nach 7 Tagen (KONZEPT-ANMELDUNG FA9)'],
         'identity_links' => ['Verknüpfung einer Anmeldung beim OIDC-Anbieter mit dem Konto', 'Plattform', 'angelegt bei der ersten Anmeldung über den Anbieter, gelöscht mit dem Konto (Plan OIDC §2)'],
         'ident_reconciliation_marks' => ['Vermerk des Bestandsabgleichs: Konto gesperrt bzw. Zugehörigkeit ruhend', 'Plattform', 'gesetzt, wenn Ident ein Konto oder eine Zugehörigkeit nicht mehr kennt; gelöscht beim Aufheben, mit der Ausführung nach 24 Stunden, mit dem Konto oder ohne Verknüpfung (#310)'],
         'ident_reconciliation_runs' => ['Lauf des Bestandsabgleichs mit Ident', 'Plattform', 'je Lauf Zahlen ohne Personendaten; gelöscht nach 1 Jahr (#310)'],
@@ -484,6 +485,15 @@ final class CoreDescriptions
             'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],
             'identity_key' => ['Verweis auf die Identität', 'HMAC mit einem eigenen Schlüssel, nie Aussteller und Subjekt; dient nur dieser Sperre'],
             'expires_at' => ['Gilt bis', 'danach gelöscht'],
+        ],
+        'identity_profile_refreshes' => [
+            'account_id' => ['Konto', 'Verweis auf das Konto im Modul'],
+            'marked_at' => ['Angaben prüfen seit', 'Ident hat eine Änderung gemeldet; für nichts anderes ausgewertet'],
+            'attempts' => ['Versuche', 'höchstens drei, danach bleibt die Kontoseite'],
+            'last_attempt_at' => ['Letzter Versuch am', 'frühestens nach 7 Tagen wieder'],
+            'name_origin' => ['Herkunft des Namens', 'nie der Name selbst', ['ident' => 'aus Ident', 'self' => 'im Modul gepflegt']],
+            'email_origin' => ['Herkunft der Adresse', 'nie die Adresse selbst', ['ident' => 'aus Ident', 'self' => 'im Modul gepflegt', 'withdrawn' => 'aus Ident, dort nicht mehr bestätigt']],
+            'address_changed_at' => ['Neue Adresse übernommen am', '7 Tage lang; bis dahin stellt sie keinen Zugang wieder her'],
         ],
         'identity_links' => [
             'issuer' => ['Aussteller', 'Adresse des OIDC-Anbieters (iss)'],

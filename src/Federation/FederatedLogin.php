@@ -200,6 +200,9 @@ final class FederatedLogin
                     throw FederationFailed::because('account_locked');
                 }
                 IdentityLinks::linkNewAccount($identity, (string) $account->getAuthIdentifier());
+                if ($accounts instanceof RefreshesProfile && $profile !== [] && ProfileClaims::onDemand(Federation::provider($identity->provider))) {
+                    ProfileRefresh::fromIdent((string) $account->getAuthIdentifier(), array_values(array_unique(array_map(ProfileRefresh::kind(...), ProfileClaims::accountClaims()))));   // FA9, #686
+                }
             }
 
             return $account;
@@ -218,13 +221,15 @@ final class FederatedLogin
      * Angaben zur Person beim Speichern: Eine Meldung der Datenbank kann ihre Werte nennen, z. B. eine schon vergebene Adresse. Sie wird
      * darum durch einen festen Grund ohne die ursprüngliche Ausnahme ersetzt; im Anwendungsprotokoll steht nur ihr Code (#489).
      *
+     * @internal
+     *
      * @template T
      *
      * @param  array<string, ?string>  $profile
      * @param  Closure(): T  $save
      * @return T
      */
-    private static function withoutValues(#[\SensitiveParameter] array $profile, Closure $save): mixed
+    public static function withoutValues(#[\SensitiveParameter] array $profile, Closure $save): mixed
     {
         try {
             return $save();

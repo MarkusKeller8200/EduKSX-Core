@@ -109,6 +109,7 @@ use EduKSX\Core\Federation\LinkPolicy;
 use EduKSX\Core\Federation\LinkRequests;
 use EduKSX\Core\Federation\LocalExit;
 use EduKSX\Core\Federation\LoginReturn;
+use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -127,6 +128,7 @@ use EduKSX\Core\Http\Controllers\BackupController;
 use EduKSX\Core\Http\Controllers\FederationAccountController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
+use EduKSX\Core\Http\Controllers\FederationProfileController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
 use EduKSX\Core\Http\Controllers\StepUpController;
@@ -272,6 +274,12 @@ final class CoreServiceProvider extends ServiceProvider
         ClosedAudits::servicesUsing(ServiceAccessLog::forgetOrganization(...));
         SecurityLog::forgetting(StudentPasskeys::forgetAccount(...), 'student-passkeys');
         SecurityLog::forgetting(StudentPasswords::forgetAccount(...), 'student-passwords');
+        SecurityLog::forgetting(ProfileRefresh::forgetAccount(...), 'profile-refresh');
+        Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
+            if (! $event->linked && IdentAccounts::isIdentIssuer($event->issuer)) {
+                ProfileRefresh::unlinked($event->accountId);   // FA9, #686
+            }
+        });
         Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
             if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {
                 StudentPasskeys::forgetOrganization($event->data['organization_id']);
@@ -409,6 +417,10 @@ final class CoreServiceProvider extends ServiceProvider
                 // Passkey-Pflicht für lokale Konten (#424): Fristen, Ausnahmen, Aufräumen; nur mit Tabellen und Anschluss des Moduls
                 if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => PasskeyRequirement::installed(), false, false)) {
                     $schedule->command('eduksx:passkey-pflicht --nachfuehren')->dailyAt('03:30')->name('eduksx-passkey-requirement')->withoutOverlapping();
+                }
+                // Wartefrist einer neuen Adresse aus Ident (#686)
+                if (rescue(fn (): bool => ProfileRefresh::installed(), false, false)) {
+                    $schedule->call(fn () => ProfileRefresh::prune())->dailyAt('03:50')->name('eduksx-profile-refresh')->withoutOverlapping();
                 }
                 // Vergessene Passwörter von Lernenden (#677): Zusammenfassung und Aufräumen
                 if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => StudentPasswords::installed(), false, false)) {
@@ -737,6 +749,10 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('konto/abbrechen', [FederationAccountController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('account.cancel');
                     Route::post('konto/verknuepfen', [FederationAccountController::class, 'link'])->middleware('throttle:eduksx-federation-link')->name('account.link');
                     Route::get('konto/angelegt', [FederationAccountController::class, 'created'])->name('account.created');
+                    Route::get('konto/angaben', [FederationProfileController::class, 'show'])->name('profile');
+                    Route::post('konto/angaben', [FederationProfileController::class, 'accept'])->middleware('throttle:eduksx-federation-link')->block()->name('profile.accept');
+                    Route::post('konto/angaben/spaeter', [FederationProfileController::class, 'later'])->middleware('throttle:eduksx-federation-link')->name('profile.later');
+                    Route::post('konto/angaben/neu', [FederationProfileController::class, 'start'])->middleware('throttle:eduksx-federation-link')->name('profile.start');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:eduksx-federation')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
                     Route::get('{provider}/bestaetigen', [FederationController::class, 'stepUp'])->middleware('throttle:eduksx-federation-link')->name('step-up');

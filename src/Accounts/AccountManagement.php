@@ -12,6 +12,7 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
+use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
@@ -666,6 +667,12 @@ final class AccountManagement
         if (! $withCode && $this->passwordFromMail($account->id)) {
             $this->deny('code', 'Das Passwort dieses Kontos wurde vor Kurzem zurückgesetzt. Zurücksetzen geht nur mit einem persönlich übergebenen Code.');
         }
+        if (! ProfileRefresh::addressUsable($account->id)) {
+            $this->deny('account', 'EduKSX-Ident bestätigt die Adresse dieses Kontos nicht mehr. Bitte zuerst eine gültige Adresse eintragen.');
+        }
+        if (! $withCode && ! ProfileRefresh::mayRecover($account->id)) {
+            $this->deny('code', 'Die Adresse dieses Kontos ist neu. Zurücksetzen geht in den ersten 7 Tagen nur mit einem persönlich übergebenen Code.');
+        }
         $token = Str::random(64);
         $code = $withCode ? RecoveryCodes::generate(1) : null;
         $this->accounts->clearSecondFactor($account->id);
@@ -1025,7 +1032,7 @@ final class AccountManagement
      */
     private function tell(ManagedAccount $account, string $kind, int $rank): void
     {
-        $mails = [$kind => [$account->email, new AccountManagementMail($kind, account: $account->id, organization: $account->organizationId)]];
+        $mails = ProfileRefresh::addressUsable($account->id) ? [$kind => [$account->email, new AccountManagementMail($kind, account: $account->id, organization: $account->organizationId)]] : [];
         if ($rank > AccountRank::NORMAL) {
             if (self::contact() === null) {
                 self::mailFailed(null, $kind.'_notice', $account->id, $account->organizationId);

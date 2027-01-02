@@ -9,6 +9,7 @@ use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasswordRules;
 use EduKSX\Core\Auth\RecoveryCodes;
 use EduKSX\Core\Auth\StepUp;
+use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
@@ -407,7 +408,7 @@ final class PasskeySetup
     /** Wurde die Adresse in den letzten 7 Tagen geändert, auch mit dem Passwort allein, geht kein Link dorthin (PP6, PP10 «bisherige Adresse»). */
     private function mailboxTrusted(PasskeyAccount $account): bool
     {
-        return ! $this->recent($account->addressChangedAt) && ! $this->recent($this->accounts->addressChangedByOtherAt($account->id));
+        return ProfileRefresh::mayRecover($account->id) && ! $this->recent($account->addressChangedAt) && ! $this->recent($this->accounts->addressChangedByOtherAt($account->id));
     }
 
     private function recent(?\DateTimeInterface $at): bool

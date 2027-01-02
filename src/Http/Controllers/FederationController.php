@@ -19,6 +19,7 @@ use EduKSX\Core\Federation\LoginReturn;
 use EduKSX\Core\Federation\OpenLogin;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\ProfileClaims;
+use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
@@ -123,6 +124,9 @@ final class FederationController
             }
         } catch (FederationFailed $e) {
             self::discard($request, $config, $return);
+            if ($return->isProfileRefresh()) {
+                return self::noReferrer(ProfileRefresh::failed($request, $e));   // die Anmeldung selbst ist längst gelungen (FA9)
+            }
 
             return $return->isStepUp() ? $this->stepUpFailed($request, $config, $e) : $this->failed($request, $e);
         } catch (Throwable $e) {
@@ -134,6 +138,9 @@ final class FederationController
             return $config->isIdent()
                 ? $this->completeIdentStepUp($request, $config, $identity, $claims, $tokens, $pending['nonce'], $pending['at'])
                 : $this->completeStepUp($request, $config, $identity);
+        }
+        if ($pending['profile_refresh'] !== null) {
+            return $this->completeProfile($request, $config, $identity, $claims, $tokens, $pending['profile_refresh']);
         }
         $request->attributes->set(FederatedLogin::CHOSEN, $pending['chosen']);
         $request->attributes->set(FederatedLogin::ORGANIZATION_REQUESTED, $pending['organization'] !== null);
@@ -170,6 +177,7 @@ final class FederationController
                 // Claims für die Zugriffsprüfung (#221): nur Art ident, verschlüsselt ausserhalb der Sitzung (P3a)
                 IdentClaims::store($request, $config, $claims, $tokens, $pending['nonce'], (string) $after->getAuthIdentifier());
                 $kept = true;
+                $response = ProfileRefresh::afterLogin($request, $config, (string) $after->getAuthIdentifier(), $response);
             } elseif ($request->attributes->get(AccountOffer::OPENED) === true) {
                 IdentClaims::hold($request, $config, $claims, $tokens, $pending['nonce']);   // bis zum Anlegen des Kontos (FA8, AB2, #489)
                 $kept = true;
@@ -224,6 +232,25 @@ final class FederationController
             if (! $adopted) {
                 IdentClaims::releaseHeld($request);
             }
+        }
+    }
+
+    /**
+     * Name und Adresse für ein bestehendes Konto (FA9, #686): Die Person ist schon angemeldet und bleibt es, was auch geschieht. Das Token
+     * dieser Anfrage wird nie aufbewahrt, die Zugriffsprüfung behält das minimale.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function completeProfile(Request $request, Provider $config, Identity $identity, #[\SensitiveParameter] array $claims, TokenSet $tokens, string $handle): Response
+    {
+        try {
+            PasskeyEnforcement::assert($config, $claims);
+
+            return self::noReferrer(ProfileRefresh::receive($request, $handle, $identity, $claims));
+        } catch (FederationFailed $e) {
+            return self::noReferrer(ProfileRefresh::failed($request, $e));
+        } finally {
+            IdentClaims::revokeUnused($request, $config, $tokens);
         }
     }
 

@@ -63,6 +63,8 @@ final class CoreSections
                 checked: ['tenant_id', 'object_id'], accountWide: true,
                 // solange offen ist, wem das Konto gehört, kann die Identität die einer anderen Person sein (VK11)
                 select: fn (Builder $q, DisclosureSubject $who): mixed => $who->ambiguous ? $q->whereRaw('1 = 0') : $q->whereIn('account_id', $who->ids())),
+            new DisclosureSection('identity_profile', 'Herkunft von Name und Adresse', 'identity_profile_refreshes', ['account_id'],
+                fields: ['name_origin', 'email_origin', 'marked_at', 'attempts', 'last_attempt_at', 'address_changed_at'], accountWide: true),
             new DisclosureSection('identity_blocks', 'Gesperrte Verknüpfungen', 'identity_link_blocks', ['account_id'],
                 fields: ['blocked_at', 'released_until', 'unclear_since'], personOnly: ['issuer'], accountWide: true,
                 omitted: ['triggered_by_ids' => self::OTHERS, 'involved_ids' => self::OTHERS],
