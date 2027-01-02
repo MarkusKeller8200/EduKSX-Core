@@ -92,10 +92,18 @@ final class SupplementaryRolesTest extends TestCase
             'scope_types' => ['organization', 'transition', 'sending_organization'], 'label' => $label,
         ];
 
+        // die fünf Rechte von EduKSX-Registry #1031, je Zweck eines
+        $protected = array_map(fn (string $label): array => $ability($label, true), [
+            'delivery_lists.read_ahv_sensitive' => 'AHV-Nummer', 'delivery_lists.read_special_details' => 'Besondere Angaben', 'delivery_lists.export' => 'Export',
+        ]);
+        foreach (['delivery_lists.read_origins_protected' => 'Herkunft', 'delivery_lists.read_languages_protected' => 'Sprachen'] as $name => $label) {
+            $protected[$name] = [...$ability($label, true), 'sensitive' => false, 'elevated' => true, 'export' => false, 'base_ability' => 'delivery_lists.read'];   // E77 c, h
+        }
+
         return [
             'schema' => 2, 'mode' => 'organization',
-            'abilities' => ['deliveries.read' => $ability('Lieferung lesen', false), 'delivery_lists.read_ahv_sensitive' => $ability('AHV-Nummer', true), 'delivery_lists.export' => $ability('Export', true)],
-            'roles' => ['sender' => ['deliveries.read'], 'delivery_reviewer' => ['delivery_lists.read_ahv_sensitive', 'delivery_lists.export']],
+            'abilities' => ['deliveries.read' => $ability('Lieferung lesen', false), 'delivery_lists.read' => $ability('Listen lesen', false), ...$protected],
+            'roles' => ['sender' => ['deliveries.read', 'delivery_lists.read'], 'delivery_reviewer' => ['delivery_lists.read', ...array_keys($protected)]],
             'function_roles' => [...['transition.administration' => ['sender'], self::ROLE => ['delivery_reviewer']], ...$functionRoles],
         ];
     }
@@ -147,11 +155,13 @@ final class SupplementaryRolesTest extends TestCase
         $this->assertSame(Assignments::REQUESTED, Assignments::state($id));
         $this->assertEquals(self::SCOPES, Assignments::find($id)?->scopes);
         $this->assertFalse(self::allowed());
+        $this->assertFalse(self::allowed('delivery_lists.read_origins_protected'));
         $this->assertSame(StepReason::SecondPerson, self::reason(fn () => Assignments::approve($id, 'konto-1')));
 
         Assignments::approve($id, 'konto-2');
         $this->assertTrue(self::allowed());
         $this->assertTrue(self::allowed('delivery_lists.export'));
+        $this->assertTrue(self::allowed('delivery_lists.read_origins_protected'));
         $this->assertFalse(self::allowed(factorAt: null));
         $this->assertFalse(self::allowed(municipality: 'gemeinde-b'));
     }
