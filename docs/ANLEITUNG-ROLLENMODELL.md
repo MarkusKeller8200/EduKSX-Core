@@ -171,7 +171,7 @@ Assignments::approve($id, $zweitePerson);
 - Im Manifest eine eigene Modulrolle nur unter `transition.delivery_reviewer` anlegen. Ihre geschützten Rechte tragen `step_up`, `expiry_required`, `audit` und
   `actors: ["person"]` und stehen bei keiner anderen Rolle im Bereich `transition`.
 - Rechte auf `_protected` tragen `elevated: true`, `sensitive: false`, `export` und ein Grundrecht derselben Ressource (`base_ability`, E77), das die Person ebenfalls hat,
-  etwa `delivery_lists.read`. Alle anderen geschützten Rechte tragen `sensitive: true` und `approval: true`. Ein vollständiges Beispiel steht in `SupplementaryRolesTest`.
+  etwa `delivery_lists.read`. Die Anfrage nennt dabei die betroffenen Datensätze (`records`, UUID oder ULID). Alle anderen geschützten Rechte tragen `sensitive: true` und `approval: true`. Ein vollständiges Beispiel steht in `SupplementaryRolesTest`.
 - Den zweiten Faktor meldet `Accounts\ManagedAccounts`; führt das Modul ihn anders, `SupplementaryRoles::secondFactorUsing()` setzen. Die Rolle
   `transition.delivery_reviewer` schaltet die Schule zuerst ein (optional).
 - Die Pflichten des Moduls stehen in [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) bei E133. Die wichtigste: beim Abschluss der Lieferung `Assignments::revoke()` aufrufen.

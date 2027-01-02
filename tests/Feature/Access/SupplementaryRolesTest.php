@@ -144,7 +144,7 @@ final class SupplementaryRolesTest extends TestCase
         $now = CarbonImmutable::now('UTC');
         $claim = LocalClaim::forAccount(self::ORG, 'konto-20', $factorAt === null ? null : $now->getTimestamp() + $factorAt);
 
-        return AccessCheck::decide($claim, new AccessRequest($ability, self::ORG, ['transition' => ['uebertritt-2027'], 'sending_organization' => [$municipality]]))->allowed;
+        return AccessCheck::decide($claim, new AccessRequest($ability, self::ORG, ['transition' => ['uebertritt-2027'], 'sending_organization' => [$municipality]], records: ['0193a1b2-0000-7000-8000-0000000000d1']))->allowed;
     }
 
     /** E133 b, c: Antrag mit Geltungsbereich der Grundzuweisung; erst die zweite Person macht ihn wirksam, der Zugriff verlangt den frischen zweiten Faktor. */
