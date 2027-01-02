@@ -19,13 +19,13 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; per Kacheln von Markus vom 01.01.2027 | Erledigt |
-| 0.22.0 – Bausteine für Module und kleine Punkte | #650, #651, #655, #678, #682, #683, #684, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (02.01.2027, unten); #422 und #585 ohne Bau | Im Test |
-| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687, #695 | #695 freigegeben (02.01.2027, unten), Rest noch nicht | In Arbeit |
+| 0.22.0 – Bausteine für Module und kleine Punkte | #650, #651, #655, #678, #682, #683, #684, #695, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (02.01.2027, unten); #422 und #585 ohne Bau | Im Test |
+| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687 | noch nicht freigegeben | Offen |
 | 0.24.0 – Adminseiten | #679, #680, #681 | noch nicht freigegeben | Offen |
 
 ### Mit Microsoft anmelden (02.01.2027)
 
-Auftrag von Markus vom 02.01.2027: erfassen und direkt umsetzen, mit Zustimmung des Admins im selben Ablauf. Eigener Pull Request; der Merge braucht eine eigene Kachel.
+Auftrag von Markus vom 02.01.2027: erfassen und direkt umsetzen, mit Zustimmung des Admins im selben Ablauf. Per Kachel vom 02.01.2027 in 0.22.0; der Release wartet auf den Versuch mit einem echten Microsoft-Konto.
 
 | Punkt | Status |
 | --- | --- |
