@@ -37,11 +37,14 @@ final class AdminPageStepsController
         }
         try {
             $result = $content->step($request, $step);
-        } catch (ProblemException $e) {
-            if ($e->errors === [] || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+        } catch (ProblemException|ValidationException $e) {
+            $errors = $e instanceof ValidationException ? $e->errors() : $e->errors;
+            if ($errors === [] || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
                 throw $e;
             }
-            throw ValidationException::withMessages($e->errors);
+
+            // nur die Meldungen: Laravel legte sonst alle Eingaben in die Sitzung, auch Geheimnisse und Namen (ADS3)
+            return redirect()->route(AdminPages::routeName($page), [], 303)->withErrors($errors);
         }
         if ($result instanceof Response) {
             return $result;

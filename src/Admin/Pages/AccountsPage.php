@@ -88,6 +88,9 @@ final class AccountsPage extends PageContent
     private static function management(): AccountManagement
     {
         abort_unless(app()->bound(ManagedAccounts::class), 503);
+        $actor = request()->user();
+        abort_if($actor === null, 403);
+        self::assertCurrent(app(ManagedAccounts::class)->organizationId($actor));
 
         return app(AccountManagement::class);
     }

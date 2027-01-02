@@ -6,10 +6,13 @@ use Illuminate\Contracts\Auth\Authenticatable;
 
 /**
  * Geänderte Namen und Adressen aus Ident nachführen (KONZEPT-ANMELDUNG FA9, #686). Setzt ein Modul diese Ergänzung um, fragt
- * {@see ProfileRefresh} die Person nach einer Meldung aus Ident bei der nächsten Anmeldung, ob es die neuen Angaben übernehmen soll.
+ * `Accounts\ProfileRefresh` die Person nach einer Meldung aus Ident bei der nächsten Anmeldung, ob es die neuen Angaben übernehmen soll.
  *
- * Pflege im Modul meldet das Modul selbst: {@see ProfileRefresh::maintained()}, sobald die Person oder die Kontoverwaltung Name oder
+ * Pflege im Modul meldet das Modul selbst: `ProfileRefresh::maintained()`, sobald die Person oder die Kontoverwaltung Name oder
  * Adresse hier ändert. Sonst böte der Core an, sie mit den Angaben aus Ident zu überschreiben.
+ *
+ * `isPrivileged()` nennt hier jedes Konto ab Rang 2, auch mit nur lokal geführten Rollen (`ManagedAccount::$privileged`): Sonst übernähme ein
+ * geschütztes Konto eine neue Adresse ohne Prüfung durch die Kontoverwaltung (ZF11).
  *
  * @experimental seit #686
  */

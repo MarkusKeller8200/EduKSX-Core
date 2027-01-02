@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Controllers;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Federation\AccountOffer;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
@@ -13,7 +14,6 @@ use EduKSX\Core\Federation\FederationAudit;
 use EduKSX\Core\Federation\FederationFailed;
 use EduKSX\Core\Federation\OffersAccount;
 use EduKSX\Core\Federation\ProfileClaims;
-use EduKSX\Core\Federation\ProfileRefresh;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 

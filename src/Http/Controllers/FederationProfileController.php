@@ -2,8 +2,8 @@
 
 namespace EduKSX\Core\Http\Controllers;
 
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Federation\FederationFailed;
-use EduKSX\Core\Federation\ProfileRefresh;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -50,7 +50,7 @@ final class FederationProfileController
     public function start(Request $request): Response
     {
         $back = url()->previous((string) config('eduksx.step_up.home', '/'));
-        $to = str_starts_with($back, url('/')) ? $back : (string) config('eduksx.step_up.home', '/');
+        $to = str_starts_with($back.'/', rtrim(url('/'), '/').'/') ? $back : (string) config('eduksx.step_up.home', '/');
         try {
             return self::noStore(ProfileRefresh::start($request, $to));
         } catch (FederationFailed) {

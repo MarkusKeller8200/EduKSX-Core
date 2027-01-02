@@ -20,7 +20,6 @@ return new class extends Migration
             $t->string('account_id', 64)->index();
             $t->string('case_reference', 50);
             $t->string('identity_check', 20);
-            $t->boolean('represented')->default(false);
             $t->string('status', 10);
             $t->string('requested_by_id', 64)->nullable()->index();
             $t->string('confirmed_by_id', 64)->nullable()->index();

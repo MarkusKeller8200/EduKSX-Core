@@ -79,6 +79,26 @@ final class AdministrationContentPagesTest extends ContentPagesTestCase
         $this->assertStringContainsString('«role_requests» verlangt das Recht', $problems);
     }
 
+    /** Die Rechte gelten für die laufende Organisation, nicht für die des Kontos (E2-2). */
+    public function test_an_account_of_another_organization_sees_nothing(): void
+    {
+        $this->as($this->person(1, 'admin'));
+        OrganizationContext::set(self::B);
+        foreach (['role_requests', 'accounts'] as $page) {
+            $this->page($page)->assertForbidden();
+            $this->step($page, AdminPages::steps($page)[0], ['id' => 'x'])->assertForbidden();
+        }
+    }
+
+    /** ADS3: Laravel legte nach einem Fehler sonst alle Eingaben in die Sitzung. */
+    public function test_errors_leave_no_input_in_the_session(): void
+    {
+        $this->as($this->person(1, 'admin'));
+        $this->post('/admin/einstellungen/secret', ['key' => 'nope', 'value' => 'GEHEIM-123'])->assertRedirect('/admin/einstellungen')->assertSessionHasErrors();
+        $this->assertNull(session()->getOldInput('value'));
+        $this->assertStringNotContainsString('GEHEIM-123', serialize(session()->all()));
+    }
+
     public function test_pages_are_off_by_default(): void
     {
         $config = require __DIR__.'/../../../config/eduksx.php';

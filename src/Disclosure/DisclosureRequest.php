@@ -14,7 +14,6 @@ use Illuminate\Support\Carbon;
  * @property string $account_id
  * @property string $case_reference Geschäftsnummer, nie ein Name
  * @property string $identity_check wie die Identität geprüft wurde, `RequestCheck`
- * @property bool $represented Vertretung, z. B. ein Elternteil (AS5)
  * @property string $status pending (wartet auf die zweite Person), ready, exported (Entscheid offen), closed, rejected, expired
  * @property string|null $requested_by_id
  * @property string|null $confirmed_by_id
@@ -39,7 +38,7 @@ final class DisclosureRequest extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['represented' => 'boolean', 'expires_at' => 'datetime'];
+        return ['expires_at' => 'datetime'];
     }
 
     public function isOpen(): bool

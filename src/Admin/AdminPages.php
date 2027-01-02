@@ -136,7 +136,7 @@ final class AdminPages
     public static function render(string $page, array $data, Request $request, string $setting = 'view'): mixed
     {
         $view = (string) self::setting($page, $setting);
-        if ($page === 'environment' && is_callable(['Inertia\\Inertia', 'encryptHistory'])) {
+        if (($page === 'environment' || isset(self::CONTENT[$page])) && is_callable(['Inertia\\Inertia', 'encryptHistory'])) {
             call_user_func(['Inertia\\Inertia', 'encryptHistory']);   // der Verlauf im Browser speichert die Daten nur verschlüsselt (ADS10)
         }
         $data = ['page' => ['key' => $page, 'label' => self::label($page), 'group' => self::PAGES[$page][0]], ...$data];
@@ -377,6 +377,7 @@ final class AdminPages
             $manage === null => [],
             $manage === '' || ! isset($known[$manage]) => ["Seite «{$page}»: Das Recht für die Schritte (".($page === 'trash' ? 'eduksx.trash.restore_ability' : 'manage_ability').') fehlt im Manifest (eduksx.access.abilities).'],
             in_array($manage, array_map(self::ability(...), $enabled), true) => ["Seite «{$page}»: «{$manage}» (manage_ability) braucht ein eigenes Recht, das keine Seite öffnet."],
+            in_array($manage, array_map(self::manageAbility(...), array_diff($enabled, [$page])), true) => ["Seite «{$page}»: «{$manage}» (manage_ability) gilt auch für eine andere Seite; jede braucht ein eigenes Recht."],
             in_array($page, self::INSTANCE, true) && ! self::reservedForOperator($manifest, $manage) => ["Seite «{$page}»: «{$manage}» (manage_ability) muss im Kontext platform gelten, wie das Recht der Seite."],
             default => [],
         };

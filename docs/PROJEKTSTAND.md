@@ -1,5 +1,10 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (124): Folge-Issues aus EduKSX-Architektur 0.12.0 umgesetzt (Auftrag Markus): Referenzlisten (#676), vergessene Passwörter von Lernenden (#677), Fristen der
+> Rollenanträge (#678) und des Plattformprotokolls (#683), Administrationsseiten der Etappen 2 bis 4 (#679 bis #681), Namen und Adressen aus Ident (#686). #682 war mit #549 schon gebaut.
+> Rollenkonzept 1.78 (E130, F149). Fünf Migrationen. **Bruch** für Module, die `Trash::restore()` oder `PersonalData::forAdministration()` nutzen. Durch automatische Tests belegt, nicht
+> auf test und nicht in einem Modul ausprobiert. Offen: Beurteilung der Fachperson (O64 bis O66).
+>
 > Stand 01.01.2027 (123): Version 0.21.0: Datenschutz im Betrieb, Papierkorb, Auskunft und Inhaltsregeln, Rollenkonzept bis 1.77, Inhalt siehe (119) bis (122). Zwei Migrationen. **Bruch**
 > für Module (#659), dazu ein Schritt beim Update mit bestehendem Löschregister (#653). Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen
 > im Meilenstein 0.22.0.

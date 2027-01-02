@@ -1,16 +1,24 @@
 <?php
 
-namespace EduKSX\Core\Federation;
+namespace EduKSX\Core\Accounts;
 
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Access\IdentClaims;
-use EduKSX\Core\Accounts\AccountManagement;
-use EduKSX\Core\Accounts\AccountRank;
-use EduKSX\Core\Accounts\RequestCheck;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Database\KnownTables;
+use EduKSX\Core\Federation\AuthorizationRequest;
+use EduKSX\Core\Federation\Discovery;
+use EduKSX\Core\Federation\FederatedLogin;
+use EduKSX\Core\Federation\Federation;
+use EduKSX\Core\Federation\FederationFailed;
+use EduKSX\Core\Federation\Identity;
+use EduKSX\Core\Federation\IdentityLinks;
+use EduKSX\Core\Federation\ProfileClaims;
+use EduKSX\Core\Federation\ProfileMail;
+use EduKSX\Core\Federation\Provider;
+use EduKSX\Core\Federation\RefreshesProfile;
 use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -94,6 +102,12 @@ final class ProfileRefresh
     public static function fromIdent(string $accountId, array $kinds): void
     {
         self::origin($accountId, $kinds, self::IDENT);
+    }
+
+    /** @internal neues Konto nach der Hinweisseite: alle verlangten Angaben stammen aus Ident */
+    public static function provisioned(string $accountId): void
+    {
+        self::fromIdent($accountId, array_values(array_unique(array_map(self::kind(...), ProfileClaims::accountClaims()))));
     }
 
     /**
@@ -218,8 +232,9 @@ final class ProfileRefresh
                 $changes[$claim] = $value;   // fehlt ein Name, bleibt der bisherige
             }
         }
-        $withdrawn = in_array(self::EMAIL, $kinds, true) && ($delivered['email'] ?? null) === null && ($current['email'] ?? null) !== null;
-        if (in_array(self::EMAIL, $kinds, true)) {
+        $asked = in_array('email', self::claims($kinds), true);   // was nicht angefordert ist, kann Ident auch nicht entziehen
+        $withdrawn = $asked && ($delivered['email'] ?? null) === null && ($current['email'] ?? null) !== null;
+        if ($asked) {
             self::confirmAddress($accountId, $row->email_origin ?? null, $withdrawn, isset($changes['email']));
         }
         $request->session()->forget(self::SESSION);
@@ -378,6 +393,7 @@ final class ProfileRefresh
             throw ValidationException::withMessages(['account' => 'Diese Adresse gibt eine andere Person der Kontoverwaltung frei.']);
         }
         app(AccountManagement::class)->requestChecked($request, $accountId, $check);
+        self::log('profile.address_released', $accountId, ['email']);
         Cache::put(self::releaseKey($accountId), true, now()->addDays(self::RELEASE_DAYS));
         self::row($accountId)->whereNotNull('marked_at')->update(['attempts' => 0, 'last_attempt_at' => null]);   // gleich bei der nächsten Anmeldung fragen
     }
@@ -417,6 +433,7 @@ final class ProfileRefresh
         if (self::installed()) {
             self::done($accountId);
         }
+        Cache::forget(self::releaseKey($accountId));
     }
 
     public static function forgetAccount(string $accountId): int

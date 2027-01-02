@@ -9,7 +9,6 @@ use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\PasswordRules;
 use EduKSX\Core\Auth\RecoveryCodes;
 use EduKSX\Core\Auth\StepUp;
-use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Security\PseudonymousKey;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
@@ -270,7 +269,7 @@ final class PasskeySetup
         if (! $done) {
             PasskeyRequirement::deny('passkey', self::ADMINISTRATION);
         }
-        if (! $student || filter_var($account->email, FILTER_VALIDATE_EMAIL) !== false) {   // Lernende haben oft keine Adresse
+        if (ProfileRefresh::addressUsable($account->id) && (! $student || filter_var($account->email, FILTER_VALIDATE_EMAIL) !== false)) {   // Lernende haben oft keine Adresse
             PasskeyMail::dispatchTo($account->email, new PasskeyMail('added'));
         }
 

@@ -511,6 +511,21 @@
         },
         {
             "von": "Admin",
+            "nach": "Accounts",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Archive",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Backup",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
             "nach": "Data",
             "rueckbezug": false
         },
@@ -521,7 +536,52 @@
         },
         {
             "von": "Admin",
+            "nach": "Disclosure",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
             "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Retention",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Service",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Settings",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Spreadsheet",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "System",
+            "rueckbezug": false
+        },
+        {
+            "von": "Admin",
+            "nach": "Trash",
             "rueckbezug": false
         },
         {
@@ -731,6 +791,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Disclosure",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Erasure",
             "rueckbezug": false
         },
@@ -811,6 +876,11 @@
         },
         {
             "von": "Disclosure",
+            "nach": "Accounts",
+            "rueckbezug": false
+        },
+        {
+            "von": "Disclosure",
             "nach": "Data",
             "rueckbezug": false
         },
@@ -862,6 +932,11 @@
         {
             "von": "Events",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Events",
+            "nach": "Accounts",
             "rueckbezug": false
         },
         {
@@ -942,6 +1017,11 @@
         {
             "von": "Http",
             "nach": "Access",
+            "rueckbezug": false
+        },
+        {
+            "von": "Http",
+            "nach": "Accounts",
             "rueckbezug": false
         },
         {
@@ -1206,6 +1286,11 @@
         },
         {
             "von": "System",
+            "nach": "Archive",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
             "nach": "Auth",
             "rueckbezug": false
         },
@@ -1217,6 +1302,11 @@
         {
             "von": "System",
             "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Disclosure",
             "rueckbezug": false
         },
         {

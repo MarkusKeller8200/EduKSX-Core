@@ -1012,13 +1012,15 @@ FailedJobs::protect([DeleteAccount::class, LockAccount::class]);   // leere List
 
 **Auskunft (#681):** Ohne gültiges Datum in `eduksx.disclosure.assessed_on` gibt es weder Seite noch Route, und `PersonalData::forAdministration()` bricht ab. Ablauf:
 
-1. `create` mit Konto, Geschäftsnummer, Prüfung der Identität (`in_person` oder `call_back`) und `represented` bei einer Vertretung.
+1. `create` mit Konto, Geschäftsnummer und Prüfung der Identität (`in_person` oder `call_back`). Gesuche einer Vertretung (`represented`), z. B. eines Elternteils, weist die Seite ab:
+   Sperren gegenüber der Vertretung kennt der Core nicht.
 2. `release` durch eine zweite Person, wenn das Konto ab Rang 2 geschützt ist oder die Auskunft besonders schützenswerte oder zurückgehaltene Angaben enthält. Der Abruf prüft das
    nochmals.
-3. `export` liefert die Datei direkt in der Antwort, nur an die Person, die das Gesuch erfasst hat. Auf dem Server bleibt nichts. Die Funktionsadresse erhält eine Meldung ohne Namen.
+3. `export` liefert die Datei direkt in der Antwort, nur an die Person, die das Gesuch erfasst hat. Auf dem Server bleibt nichts. Zurückgehaltenes kommt nur
+   mit dem Recht dazu und getrennt (`withheld`). Die Funktionsadresse erhält eine Meldung ohne Namen.
 4. `decide` hält fest, ob und wie die Angaben nach der Prüfung herausgehen: `open`, `complete` (auch Zurückgehaltenes, nur mit dem Recht dazu) oder `refused`, dazu `handover`.
 
-Wer `forAdministration()` ohne die Seite aufruft, baut Prüfung der Identität, zweite Person und Meldung selbst.
+Die Seite ist der vorgesehene Weg. Wer `forAdministration()` direkt aufruft, baut Prüfung der Identität, zweite Person, Entscheid und Meldung selbst.
 
 ```php
 ArchiveOffers::readUsing('protocols', fn ($by, array $ids): bool => Protocol::whereKey($ids)->get()->every(fn ($p) => Gate::forUser($by)->allows('view', $p)));

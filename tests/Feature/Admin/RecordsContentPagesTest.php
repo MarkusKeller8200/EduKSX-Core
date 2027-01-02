@@ -109,6 +109,8 @@ final class RecordsContentPagesTest extends ContentPagesTestCase
 
     private function warnings(): string
     {
+        config(['eduksx.system.checks' => ['admin_pages']]);   // andere Prüfungen brauchen Tabellen, die hier fehlen
+
         return implode(' ', array_map(fn (SystemCheck $c): string => $c->hint, SystemChecks::run()));
     }
 
@@ -157,6 +159,7 @@ final class RecordsContentPagesTest extends ContentPagesTestCase
 
         $input = ['account' => $target->id] + self::INPUT;
         $this->step('disclosure', 'create', ['check' => 'phone'] + $input)->assertJsonValidationErrors('check');
+        $this->step('disclosure', 'create', ['represented' => true] + $input)->assertJsonValidationErrors('represented');   // B2b AS5
         $this->step('disclosure', 'create', ['case' => 'Petra Muster'] + $input)->assertJsonValidationErrors('case');
         foreach ([$foreign->id, $admin->id] as $wrong) {
             $this->step('disclosure', 'create', ['account' => $wrong] + $input)->assertJsonValidationErrors('account');
@@ -230,14 +233,52 @@ final class RecordsContentPagesTest extends ContentPagesTestCase
         $this->step('disclosure', 'export', ['id' => $id])->assertJsonValidationErrors('request');
         $this->as($this->person(2, 'admin'))->step('disclosure', 'release', ['id' => $id])->assertOk();
         $this->as($first);
-        $this->assertNotSame([], $this->step('disclosure', 'export', ['id' => $id])->assertOk()->json('withheld'));
+        $this->assertArrayNotHasKey('withheld', $this->step('disclosure', 'export', ['id' => $id])->assertOk()->json());
+        $held = $this->step('disclosure', 'export', ['id' => $id, 'withheld' => true])->assertOk()->json();
+        $this->assertSame([[], 1], [$held['sections'], count($held['withheld'])]);
         $this->step('disclosure', 'decide', ['id' => $id, 'decision' => 'complete', 'handover' => 'in_person'])->assertOk();
+
+        $this->assertSame('complete', $this->page('disclosure')->json('disclosure.items.0.decision'));
+        $this->as($this->person(5, 'admin'));
+        $this->assertNull($this->page('disclosure')->json('disclosure.items.0.decision'));   // ohne das Recht kein Hinweis auf eine Sperre
 
         $own = (string) json_encode(array_filter(PersonalData::forPerson($target)['sections'], fn (array $s): bool => in_array($s['key'], ['notes', 'disclosure_requests', 'security_events'], true)));
         foreach (['personal_data.released', 'decision"', 'confirmed_by', 'zurückgehalten'] as $trace) {
             $this->assertStringNotContainsString($trace, $own);
         }
         $this->assertStringContainsString('personal_data.release_decided', $own);
+    }
+
+    /** B2b AS6: Dasselbe Gesuch mit und ohne Sperre sieht für die Person gleich aus, auch nach einer späteren Freigabe. */
+    public function test_own_disclosure_is_the_same_with_and_without_protection(): void
+    {
+        $first = $this->person(1, 'admin');
+        $second = $this->person(2, 'admin');
+        PersonalData::withheldUsing(fn (): bool => true);
+        $seen = [];
+        foreach ([3 => false, 4 => true] as $n => $guarded) {
+            $this->travelTo('2027-01-04 08:00:00');
+            $target = $this->person($n, 'reader');
+            $this->note($target, ['guarded' => $guarded]);
+            $this->as($first)->step('disclosure', 'create', ['account' => $target->id] + self::INPUT)->assertOk();
+            $id = DisclosureRequest::query()->where('account_id', $target->id)->value('id');
+            $this->travel(1)->days();
+            if ($guarded) {
+                $seen['pending'] = $this->ownRequests($target);
+                $this->as($second)->step('disclosure', 'release', ['id' => $id])->assertOk();
+            }
+            $seen[$n] = $this->ownRequests($target);
+        }
+        $this->assertSame($seen[3], $seen['pending']);
+        $this->assertSame($seen[3], $seen[4]);
+    }
+
+    private function ownRequests(PageUser $target): string
+    {
+        $sections = array_column(PersonalData::forPerson($target)['sections'], null, 'key');
+        $events = array_values(array_filter($sections['security_events']['rows'], fn (array $row): bool => $row['action'] !== PersonalData::ACTION));
+
+        return (string) json_encode([$sections['disclosure_requests'], $events, $sections['security_events']['omitted']]);
     }
 
     public function test_requests_expire_and_vanish_with_the_account(): void

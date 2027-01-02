@@ -7,7 +7,6 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\RestRegister;
-use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Archive\ArchiveOffers;
 use EduKSX\Core\Auth\SignInEnvironment;
 use EduKSX\Core\Auth\SignInNotices;
@@ -139,7 +138,7 @@ final class SystemChecks
         if (config('eduksx.admin_pages.pages.disclosure.enabled') === true && ! PersonalData::assessed()) {
             $checks[] = SystemCheck::warning('Daten', 'Auskunft', 'Die Seite ist gesperrt: eduksx.disclosure.assessed_on nennt kein gültiges Datum der nachgeführten Folgenabschätzung.');
         }
-        if (AdminPages::isEnabled('archive') && ($hidden = ArchiveOffers::unreadableKinds()) !== []) {
+        if (config('eduksx.admin_pages.pages.archive.enabled') === true && ($hidden = ArchiveOffers::unreadableKinds()) !== []) {
             $checks[] = SystemCheck::warning('Daten', 'Archivangebote', 'Offene Angebote sieht niemand, weil ArchiveOffers::readUsing() fehlt für: '.implode(', ', $hidden).'.');
         }
 

@@ -41,6 +41,8 @@ final class ArchiveOffers
 
     /**
      * Löschung des Moduls für eine Unterlagenart, aufgerufen nach dem Entscheid der Schule (in der Transaktion).
+     * Zwischen Angebot und Entscheid vergehen Monate: Das Modul prüft hier nochmals, ob die Bearbeitung eines Datensatzes inzwischen eingeschränkt
+     * ist (`ProcessingRestrictions::assertWritableFor()`), und bricht dann ab.
      *
      * @param  (Closure(list<string>, ArchiveOffer): void)|null  $deleter
      */

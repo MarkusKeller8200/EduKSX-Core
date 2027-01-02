@@ -88,7 +88,7 @@ final class DeviceRequests
             if ($row === null || $row->confirmed_at === null) {
                 return null;
             }
-            DB::table($this->table)->where('id', $row->id)->delete();
+            DB::table($this->table)->whereRaw('lower(account_id) = ?', [strtolower((string) $row->account_id)])->delete();   // auch eine Freigabe an einem anderen Gerät
 
             return $row;
         });
@@ -122,7 +122,7 @@ final class DeviceRequests
             return null;
         }
         DB::table($this->table)->where('id', $row->id)->update(['confirmed_at' => now()]);
-        DB::table($this->table)->whereIn('id', $ids)->where('id', '<>', $row->id)->delete();
+        DB::table($this->table)->whereRaw('lower(account_id) = ?', [strtolower($accountId)])->where('id', '<>', $row->id)->delete();   // auch schon bestätigte an einem verlassenen Gerät
 
         return $row;
     }

@@ -15,7 +15,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   (`Accounts\StudentPasswords`). Je Klasse, ab Werk aus. **Migration:** Tag `eduksx-student-password-migrations`. **Im Modul:** Rechte `accounts.student_password_switch` und
   `accounts.student_password_confirm`, Seiten am Gerät und für die Lehrperson, vorher die Folgenabschätzung nachführen.
 - **Geänderte Namen und Adressen aus Ident (#686):** Meldet Ident eine Änderung, zeigt der Core der Person nach der nächsten Anmeldung bisher und neu; sie übernimmt oder wählt «Später»
-  (`Federation\ProfileRefresh`). Eine neue Adresse stellt den Zugang erst nach 7 Tagen wieder her, die bisherige erhält eine Nachricht. Nur mit `Federation\RefreshesProfile`, sonst
+  (`Accounts\ProfileRefresh`). Eine neue Adresse stellt den Zugang erst nach 7 Tagen wieder her, die bisherige erhält eine Nachricht. Nur mit `Federation\RefreshesProfile`, sonst
   ändert sich nichts. **Migration:** Tag `eduksx-federation-migrations`. **Im Modul:** eigene Änderungen melden und vor Links zur Wiederherstellung `mayRecover()` fragen (README).
 - **Administrationsseiten, Etappe 2 (#679):** «Benutzer und Konten», «Rollenanträge», «Servicekonten» und «Einstellungen» als gemeinsame Seiten mit Schritten, ab Werk aus
   (`eduksx.admin_pages`, README). Ein Rollenantrag nennt dort einen Grund aus fester Auswahl; er ist mit dem Entscheid gelöscht. **Migration:** Tag

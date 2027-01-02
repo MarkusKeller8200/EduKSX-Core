@@ -50,6 +50,7 @@ return [
     'disclosure_second_person' => 'Das gibt eine zweite Person frei, nicht jene, die das Gesuch erfasst hat.',
     'disclosure_own_request' => 'Diesen Schritt macht die Person, die das Gesuch erfasst hat.',
     'disclosure_handover_missing' => 'Bitte den Weg der Übergabe wählen.',
+    'disclosure_represented' => 'Gesuche einer Vertretung, z. B. eines Elternteils, bearbeiten Sie ausserhalb dieser Seite. Eine Sperre gegenüber der Vertretung erkennt die Anwendung nicht.',
     'disclosure_query_short' => 'Bitte mindestens drei Zeichen eingeben.',
     'disclosure_decisions' => [
         'open' => 'Nur der Teil «zur Herausgabe»',
@@ -63,7 +64,7 @@ return [
     ],
     'disclosure_hints' => [
         'identity' => 'Die Identität prüfen Sie persönlich oder mit einem Rückruf auf eine bekannte Nummer. Ist die Person nicht bekannt, zeigt sie einen amtlichen Ausweis. Legen Sie keine Kopie davon ab.',
-        'representation' => 'Bei einer Vertretung prüfen Sie, ob sie für diese Person handeln darf.',
+        'representation' => 'Gesuche einer Vertretung, z. B. eines Elternteils, bearbeiten Sie ausserhalb dieser Seite. Eine Sperre gegenüber der Vertretung erkennt die Anwendung nicht.',
         'handover' => 'Prüfen Sie die Datei vor der Herausgabe. Übergeben Sie sie persönlich, eingeschrieben oder verschlüsselt, nie mit gewöhnlicher E-Mail, und löschen Sie danach die Kopie auf Ihrem Gerät.',
     ],
     'archive_decisions' => [

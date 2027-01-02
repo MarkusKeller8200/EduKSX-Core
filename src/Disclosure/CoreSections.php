@@ -50,8 +50,8 @@ final class CoreSections
                 fields: ['organization_id', 'confirmed_by_id', 'confirmed_at', 'completed_at', 'reported_at']),
             // ob eine zweite Person nötig war und ob Zurückgehaltenes herausging, verriete eine Sperre zum Schutz anderer (B2b AS2)
             new DisclosureSection('disclosure_requests', 'Gesuche um Auskunft', 'disclosure_requests', ['account_id'],
-                fields: ['organization_id', 'case_reference', 'identity_check', 'represented', 'status', 'requested_by_id', 'handover', 'created_at', 'updated_at', 'expires_at'],
-                concealed: ['decision' => 'kann auf zurückgehaltene Angaben hinweisen', 'confirmed_by_id' => 'kann auf zurückgehaltene Angaben hinweisen'],
+                fields: ['organization_id', 'case_reference', 'identity_check', 'status', 'requested_by_id', 'handover', 'created_at'],
+                concealed: ['updated_at' => 'kann auf eine Freigabe hinweisen', 'expires_at' => 'kann auf eine Freigabe hinweisen', 'decision' => 'kann auf zurückgehaltene Angaben hinweisen', 'confirmed_by_id' => 'kann auf zurückgehaltene Angaben hinweisen'],
                 map: fn (array $row): array => ['status' => $row['status'] === 'pending' ? 'ready' : $row['status']] + $row),
             new DisclosureSection('factor_resets', 'Zurücksetzen des zweiten Faktors', 'account_factor_resets', ['account_id'],
                 fields: ['organization_id', 'status', 'requested_by_id', 'confirmed_by_id', 'reset_at', 'created_at', 'updated_at', 'expires_at'],

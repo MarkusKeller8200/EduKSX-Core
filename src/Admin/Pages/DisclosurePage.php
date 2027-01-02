@@ -34,6 +34,8 @@ final class DisclosurePage extends PageContent
     public function data(Request $request): array
     {
         $me = self::account($request);
+        $by = $request->user();
+        abort_if($by === null, 403);
         $organization = self::organizationId();
         $items = DisclosureRequests::query($organization)->orderByDesc('created_at')->limit(200)->get();
         $names = [];
@@ -42,9 +44,10 @@ final class DisclosurePage extends PageContent
         };
 
         return ['disclosure' => [
-            'items' => $items->map(function (DisclosureRequest $item) use ($person, $me): array {
+            'items' => $items->map(function (DisclosureRequest $item) use ($person, $me, $by, $organization): array {
                 $open = $item->isOpen();
                 $own = self::same($item->requested_by_id, $me);
+                $protected = PersonalData::seesWithheld($organization, $item->account_id, $by);
                 $target = self::same($item->account_id, $me);
 
                 return [
@@ -52,17 +55,17 @@ final class DisclosurePage extends PageContent
                     'person' => $person($item->account_id),
                     'case' => $item->case_reference,
                     'check' => $item->identity_check,
-                    'represented' => $item->represented,
                     'status' => $open || ! in_array($item->status, DisclosureRequest::OPEN, true) ? $item->status : 'expired',
                     'requested_by' => $person($item->requested_by_id),
                     'requested_at' => $item->created_at?->toIso8601ZuluString(),
                     'confirmed_by' => $person($item->confirmed_by_id),
                     'expires_at' => $item->expires_at->toIso8601ZuluString(),
-                    'decision' => $item->decision,
+                    'decision' => $protected || $item->decision === 'refused' ? $item->decision : null,   // «auch Zurückgehaltenes» verriete eine Sperre (AS4)
                     'handover' => $item->handover,
                     'can_release' => $open && $item->status === 'pending' && ! $own && ! $target,
                     'can_reject' => $open && $item->status !== 'exported' && ! $target,
                     'can_export' => $open && $item->status !== 'pending' && $own,
+                    'can_export_withheld' => $open && $item->status !== 'pending' && $own && $protected,
                     'can_decide' => $open && $item->status === 'exported' && $own,
                 ];
             })->reject(fn (array $item): bool => self::same($item['person']['id'] ?? null, $me))->values()->all(),   // ein Gesuch zum eigenen Konto sieht man hier nicht
@@ -83,13 +86,16 @@ final class DisclosurePage extends PageContent
         }
         $service = app(DisclosureRequests::class);
         if ($step === 'create') {
-            $service->create($by, $organization, self::text($request, 'account', 64), self::text($request, 'case', 50), RequestCheck::tryFrom((string) $request->string('check')), $request->boolean('represented'));
+            if ($request->boolean('represented')) {
+                self::deny('represented', (string) __('eduksx::admin.disclosure_represented'));   // Sperren gegenüber der Vertretung kennt der Core nicht (AS5)
+            }
+            $service->create($by, $organization, self::text($request, 'account', 64), self::text($request, 'case', 50), RequestCheck::tryFrom((string) $request->string('check')));
 
             return null;
         }
         $id = self::text($request, 'id', 64);
         if ($step === 'export') {
-            return PersonalData::response($service->export($by, $organization, $id));
+            return PersonalData::response($service->export($by, $organization, $id, $request->boolean('withheld')));
         }
         match ($step) {
             'release' => $service->release($by, $organization, $id),

@@ -70,6 +70,15 @@ abstract class PageContent
         return (string) $id;
     }
 
+    /**
+     * Die Rechte gelten für die laufende Organisation. Nennt das Modul für das Konto eine andere, zeigt die Seite nichts.
+     */
+    protected static function assertCurrent(?string $organization): void
+    {
+        $current = AdminPages::organization();
+        abort_if($current !== null && ! self::same($current, $organization), 403);
+    }
+
     /** Konto der eigenen Organisation für die Anzeige, wenn das Modul die Benutzerverwaltung des Core angeschlossen hat. */
     protected static function member(string $id, ?string $organization): ?ManagedAccount
     {

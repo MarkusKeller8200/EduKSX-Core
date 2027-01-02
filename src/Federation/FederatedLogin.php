@@ -42,6 +42,19 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FederatedLogin
 {
+    /** @var (Closure(string): void)|null */
+    private static ?Closure $profileTaken = null;
+
+    /**
+     * @internal meldet ein neues Konto mit Angaben aus Ident (FA9, #686); setzt der Core beim Start
+     *
+     * @param  (Closure(string): void)|null  $callback
+     */
+    public static function profileTakenUsing(?Closure $callback): void
+    {
+        self::$profileTaken = $callback;
+    }
+
     public const SESSION = 'eduksx.federation.link';
 
     public const TTL = 600;
@@ -201,7 +214,7 @@ final class FederatedLogin
                 }
                 IdentityLinks::linkNewAccount($identity, (string) $account->getAuthIdentifier());
                 if ($accounts instanceof RefreshesProfile && $profile !== [] && ProfileClaims::onDemand(Federation::provider($identity->provider))) {
-                    ProfileRefresh::fromIdent((string) $account->getAuthIdentifier(), array_values(array_unique(array_map(ProfileRefresh::kind(...), ProfileClaims::accountClaims()))));   // FA9, #686
+                    self::$profileTaken === null ? null : (self::$profileTaken)((string) $account->getAuthIdentifier());   // FA9, #686
                 }
             }
 

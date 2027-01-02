@@ -137,7 +137,7 @@ final class TrashTest extends TestCase
             $this->fail('Ohne das eigene Recht wiederhergestellt.');
         } catch (ModelNotFoundException) {
         }
-        config(['eduksx.trash.restore_ability' => null]);
+        config(['eduksx.trash.restore_ability' => null, 'eduksx.system.checks' => ['trash']]);
         $this->mayRestore = true;
         $this->assertStringContainsString('restore_ability', implode(' ', array_map(fn (SystemCheck $c): string => $c->hint, SystemChecks::run())));
         $this->expectException(LogicException::class);

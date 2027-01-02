@@ -12,7 +12,6 @@ use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
-use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;

@@ -333,7 +333,6 @@ final class DataClasses
             'account_id' => DataClass::Internal,
             'case_reference' => DataClass::Internal,
             'identity_check' => DataClass::Internal,
-            'represented' => DataClass::Internal,
             'status' => DataClass::Internal,
             'requested_by_id' => DataClass::Internal,
             'confirmed_by_id' => DataClass::Internal,

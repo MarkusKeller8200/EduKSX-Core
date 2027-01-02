@@ -50,6 +50,7 @@ return [
     'disclosure_second_person' => 'Une deuxième personne donne l’autorisation, pas celle qui a saisi la demande.',
     'disclosure_own_request' => 'Cette étape revient à la personne qui a saisi la demande.',
     'disclosure_handover_missing' => 'Veuillez choisir le mode de remise.',
+    'disclosure_represented' => 'Traitez les demandes d’une représentation, p. ex. d’un parent, en dehors de cette page. L’application ne reconnaît pas un blocage envers la représentation.',
     'disclosure_query_short' => 'Veuillez saisir au moins trois caractères.',
     'disclosure_decisions' => [
         'open' => 'Seulement la partie «à communiquer»',
@@ -63,7 +64,7 @@ return [
     ],
     'disclosure_hints' => [
         'identity' => 'Vérifiez l’identité en personne ou en rappelant un numéro connu. Si la personne n’est pas connue, elle présente une pièce d’identité officielle. N’en gardez aucune copie.',
-        'representation' => 'En cas de représentation, vérifiez que la personne peut agir pour la personne concernée.',
+        'representation' => 'Traitez les demandes d’une représentation, p. ex. d’un parent, en dehors de cette page. L’application ne reconnaît pas un blocage envers la représentation.',
         'handover' => 'Vérifiez le fichier avant la remise. Remettez-le en personne, par courrier recommandé ou chiffré, jamais par e-mail ordinaire, puis supprimez la copie sur votre appareil.',
     ],
     'archive_decisions' => [

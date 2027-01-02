@@ -329,7 +329,6 @@ final class CoreDescriptions
             'account_id' => ['Betroffenes Konto', 'Verweis auf das Konto'],
             'case_reference' => ['Geschäftsnummer', 'Nummer des Gesuchs, nie ein Name'],
             'identity_check' => ['Prüfung der Identität', 'wie die Schule die anfragende Person geprüft hat', ['in_person' => 'persönlich', 'call_back' => 'Rückruf auf eine bekannte Nummer']],
-            'represented' => ['Mit Vertretung', 'Gesuch einer Vertretung, z. B. eines Elternteils'],
             'status' => ['Status', 'Ablauf des Gesuchs', ['pending' => 'wartet auf die zweite Person', 'ready' => 'bereit zum Abruf', 'exported' => 'abgerufen, Entscheid offen', 'closed' => 'entschieden', 'rejected' => 'abgelehnt oder zurückgezogen', 'expired' => 'verfallen']],
             'requested_by_id' => ['Erfasst von', 'Verweis auf das Konto der handelnden Person'],
             'confirmed_by_id' => ['Freigegeben von', 'zweite Person bei besonders schützenswerten Angaben oder geschützten Konten'],

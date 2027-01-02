@@ -50,6 +50,7 @@ return [
     'disclosure_second_person' => 'L’autorizzazione spetta a una seconda persona, non a chi ha registrato la richiesta.',
     'disclosure_own_request' => 'Questo passo spetta a chi ha registrato la richiesta.',
     'disclosure_handover_missing' => 'Scegliere la modalità di consegna.',
+    'disclosure_represented' => 'Trattare le richieste di una rappresentanza, p. es. di un genitore, al di fuori di questa pagina. L’applicazione non riconosce un blocco nei confronti della rappresentanza.',
     'disclosure_query_short' => 'Inserire almeno tre caratteri.',
     'disclosure_decisions' => [
         'open' => 'Solo la parte «da comunicare»',
@@ -63,7 +64,7 @@ return [
     ],
     'disclosure_hints' => [
         'identity' => 'Verificare l’identità di persona o richiamando un numero noto. Se la persona non è conosciuta, mostra un documento ufficiale. Non conservarne una copia.',
-        'representation' => 'In caso di rappresentanza, verificare che la persona possa agire per l’interessata o l’interessato.',
+        'representation' => 'Trattare le richieste di una rappresentanza, p. es. di un genitore, al di fuori di questa pagina. L’applicazione non riconosce un blocco nei confronti della rappresentanza.',
         'handover' => 'Controllare il file prima della consegna. Consegnarlo di persona, per raccomandata o cifrato, mai per e-mail ordinaria, e poi cancellare la copia sul proprio dispositivo.',
     ],
     'archive_decisions' => [

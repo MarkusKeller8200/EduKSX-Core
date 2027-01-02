@@ -5,7 +5,6 @@ namespace EduKSX\Core\Admin\Pages;
 use EduKSX\Core\Access\RoleRequest;
 use EduKSX\Core\Access\RoleRequestAccounts;
 use EduKSX\Core\Access\RoleRequests;
-use EduKSX\Core\Admin\AdminPages;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -130,7 +129,7 @@ final class RoleRequestsPage extends PageContent
         $actor = $request->user();
         abort_if($actor === null, 403);
         $organization = self::accounts()->organizationId($actor);
-        abort_if($organization === null && ! AdminPages::singleOrganization(), 403);
+        self::assertCurrent($organization);
 
         return $organization;
     }

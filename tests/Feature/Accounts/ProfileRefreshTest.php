@@ -1,8 +1,11 @@
 <?php
 
-namespace EduKSX\Core\Tests\Feature\Federation;
+namespace EduKSX\Core\Tests\Feature\Accounts;
 
 use Carbon\CarbonImmutable;
+use EduKSX\Core\Accounts\ProfileRefresh;
+use EduKSX\Core\Auth\SignInNoticeMail;
+use EduKSX\Core\Auth\SignInNotices;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Events\IdentAccountEvents;
 use EduKSX\Core\Events\PlatformEventReceived;
@@ -12,10 +15,10 @@ use EduKSX\Core\Federation\Identity;
 use EduKSX\Core\Federation\IdentityLinks;
 use EduKSX\Core\Federation\ModuleAssignment;
 use EduKSX\Core\Federation\ProfileMail;
-use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Federation\RefreshesProfile;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Testing\FakeIdent;
+use EduKSX\Core\Tests\Feature\Federation\TestAccounts;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -231,6 +234,30 @@ final class ProfileRefreshTest extends TestCase
         $this->get($this->ident->authorize((string) $this->post(self::PAGE.'/neu')->headers->get('Location')));
         $this->assertTrue(ProfileRefresh::mayRecover(self::ID));
         $this->assertSame([], $this->accounts->applied);
+    }
+
+    /** Was der Core nicht anfordert, gilt nicht als entzogen. */
+    public function test_nicht_angeforderte_adresse_bleibt_gueltig(): void
+    {
+        config(['eduksx.federation.profile_claims' => ['given_name', 'family_name']]);
+        $this->changed();
+        $this->get($this->ident->authorize((string) $this->login()));
+        $this->assertTrue(ProfileRefresh::addressUsable(self::ID));
+        $this->assertTrue(ProfileRefresh::mayRecover(self::ID));
+    }
+
+    /** An eine Adresse, die Ident nicht mehr bestätigt, gehen keine Nachrichten mit Inhalt (FA9). */
+    public function test_keine_meldung_zur_anmeldung_an_eine_entzogene_adresse(): void
+    {
+        config(['eduksx.alerts.enabled' => true]);
+        SignInNotices::addressUsing(fn (): string => 'alt@example.test');
+        DB::table(ProfileRefresh::TABLE)->where('account_id', self::ID)->update(['email_origin' => 'withdrawn']);
+        SignInNotices::unfamiliar(self::ID);
+        Mail::assertNothingQueued();
+        DB::table(ProfileRefresh::TABLE)->where('account_id', self::ID)->update(['email_origin' => 'ident']);
+        SignInNotices::unfamiliar(self::ID);
+        Mail::assertQueued(SignInNoticeMail::class);
+        SignInNotices::addressUsing(null);
     }
 
     /** Gemeinsam benutztes Gerät: fremdes Subjekt verwerfen, nichts zeigen. */

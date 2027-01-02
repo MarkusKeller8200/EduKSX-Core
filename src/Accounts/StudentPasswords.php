@@ -176,6 +176,9 @@ final class StudentPasswords
             || strtolower($account->id) === strtolower($teacher) || array_intersect($accounts->taughtGroups($actor), $this->openGroups($account)) === []) {
             PasskeyRequirement::deny('account', 'Dieses Konto können Sie nicht bestätigen.');
         }
+        if (StudentPasskeys::address($accounts->studentPasskeyContact($account->organizationId)) === null) {
+            PasskeyRequirement::deny('password', 'Für die tägliche Zusammenfassung fehlt eine Funktionsadresse der Schule.');   // ohne Kontrolle keine Freigabe (PL9)
+        }
         $done = PasskeyRequirement::exclusive($teacher, fn (): bool => DB::transaction(function () use ($actor, $teacher, $account, $number): bool {
             $row = self::device()->confirm($account->id, $number);
             if ($row === null) {

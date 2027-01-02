@@ -167,6 +167,19 @@ final class StudentPasswordsTest extends TestCase
     }
 
     /** Auflage: Ein zweiter Faktor wird nicht zurückgesetzt. */
+    /** Eine ältere Freigabe an einem verlassenen Gerät öffnet das Konto nicht mehr. */
+    public function test_nur_die_neuste_freigabe_gilt(): void
+    {
+        $this->on();
+        $number = $this->passwords()->request($left = $this->request(), $this->student->id);
+        $this->confirm($this->student, $number);
+        $number = $this->passwords()->request($device = $this->request(), $this->student->id);
+        $this->confirm($this->student, $number);
+        $this->assertDenied('Bitte neu beginnen', fn () => $this->passwords()->complete($left, self::NEW, self::NEW));
+        $this->passwords()->complete($device, self::NEW, self::NEW);
+        $this->assertSame(0, DB::table(StudentPasswords::REQUESTS)->count());
+    }
+
     public function test_zweiter_faktor_bleibt(): void
     {
         $this->on();
@@ -280,11 +293,14 @@ final class StudentPasswordsTest extends TestCase
         $this->assertNull(DB::table(StudentPasswords::RESETS)->value('confirmed_by_id'));
         $this->assertSame(0, DB::table(StudentPasswords::REQUESTS)->count());
 
-        PrStudentAccounts::$contact = null;
+        $contact = PrStudentAccounts::$contact;
         $this->confirm($this->student, $this->passwords()->request($this->request(), $this->student->id));
+        PrStudentAccounts::$contact = null;
+        $this->assertDenied('Funktionsadresse', fn () => $this->confirm($this->student, $this->passwords()->request($this->request(), $this->student->id)));   // ohne Kontrolle keine Freigabe
         $this->travel(8)->days();
         $this->assertSame(0, $this->passwords()->maintain());
         $this->assertSame([null, null], DB::table(StudentPasswords::RESETS)->pluck('confirmed_by_id')->all(), 'auch ohne Adresse höchstens 7 Tage');
+        PrStudentAccounts::$contact = $contact;
 
         $this->confirm($this->student, $this->passwords()->request($this->request(), $this->student->id));
         $this->assertSame(1, StudentPasswords::forgetAccount($this->teacher->id));

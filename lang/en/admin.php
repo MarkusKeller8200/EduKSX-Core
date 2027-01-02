@@ -50,6 +50,7 @@ return [
     'disclosure_second_person' => 'A second person releases this, not the person who entered the request.',
     'disclosure_own_request' => 'This step is for the person who entered the request.',
     'disclosure_handover_missing' => 'Please choose how the data is handed over.',
+    'disclosure_represented' => 'Handle requests by a representative, such as a parent, outside this page. The application cannot detect a restriction that applies to the representative.',
     'disclosure_query_short' => 'Please enter at least three characters.',
     'disclosure_decisions' => [
         'open' => 'Only the part «for release»',
@@ -63,7 +64,7 @@ return [
     ],
     'disclosure_hints' => [
         'identity' => 'Check the identity in person or by calling back a known number. If the person is not known, they show an official ID. Do not keep a copy.',
-        'representation' => 'In case of representation, check whether the representative may act for this person.',
+        'representation' => 'Handle requests by a representative, such as a parent, outside this page. The application cannot detect a restriction that applies to the representative.',
         'handover' => 'Review the file before handing it over. Hand it over in person, by registered mail or encrypted, never by ordinary e-mail, and then delete the copy on your device.',
     ],
     'archive_decisions' => [

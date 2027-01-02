@@ -23,6 +23,8 @@ use LogicException;
  * Ablauf der Seite «Auskunft» (KONZEPT-ADMINSEITEN E4-1 bis E4-5, #681):
  *
  * 1. {@see create()}: Gesuch mit Geschäftsnummer und geprüfter Identität.
+ *    Nur für die Person selbst: Eine Vertretung, etwa ein Elternteil, läuft ausserhalb der Seite, weil der Core Sperren gegenüber der
+ *    Vertretung nicht kennt (B2b AS5).
  * 2. {@see release()} durch eine zweite Person, wenn die Auskunft besonders schützenswerte oder zurückgehaltene Angaben enthält oder das
  *    Konto mindestens Rang 2 hat. Der Abruf prüft das nochmals: Kommt inzwischen etwas dazu, wartet das Gesuch wieder.
  * 3. {@see export()}: nur wer das Gesuch erfasst hat. Die Auskunft entsteht im Speicher und geht direkt in die Antwort.
@@ -50,7 +52,7 @@ final class DisclosureRequests
         return Schema::hasTable(DisclosureRequest::TABLE);
     }
 
-    public function create(Authenticatable $by, string $organizationId, string $accountId, string $case, ?RequestCheck $check, bool $represented): DisclosureRequest
+    public function create(Authenticatable $by, string $organizationId, string $accountId, string $case, ?RequestCheck $check): DisclosureRequest
     {
         if ($check === null) {
             self::deny('check', 'disclosure_check_missing');
@@ -61,13 +63,13 @@ final class DisclosureRequests
         $account = $this->member($by, $organizationId, $accountId);
         $second = $this->needsSecond($by, $organizationId, $account, $case);
 
-        return DB::transaction(function () use ($by, $organizationId, $account, $case, $check, $represented, $second): DisclosureRequest {
+        return DB::transaction(function () use ($by, $organizationId, $account, $case, $check, $second): DisclosureRequest {
             $request = new DisclosureRequest;
             $request->forceFill([
-                'organization_id' => $organizationId, 'account_id' => $account->id, 'case_reference' => $case, 'identity_check' => $check->value, 'represented' => $represented,
+                'organization_id' => $organizationId, 'account_id' => $account->id, 'case_reference' => $case, 'identity_check' => $check->value,
                 'status' => $second ? 'pending' : 'ready', 'requested_by_id' => self::id($by), 'expires_at' => now()->addDays(self::DAYS),
             ])->save();
-            self::log('requested', $request, $by, ['check' => $check->value, 'represented' => $represented, 'second_person' => $second]);
+            self::log('requested', $request, $by, ['check' => $check->value, 'second_person' => $second]);
 
             return $request;
         });
@@ -98,17 +100,22 @@ final class DisclosureRequests
     /**
      * Auskunft erstellen; ein zweiter Abruf bis zum Entscheid ist möglich, steht aber ebenfalls im Protokoll und in einer Meldung.
      *
+     * Der zurückgehaltene Teil steht nie in der Datei zur Herausgabe; `$withheld` liefert ihn allein, nur mit dem Recht dazu (AS4).
+     *
      * @return array<string, mixed>
      */
-    public function export(Authenticatable $by, string $organizationId, string $id): array
+    public function export(Authenticatable $by, string $organizationId, string $id, bool $withheld = false): array
     {
         $contact = self::contact() ?? throw new LogicException('Auskunft: eduksx.account_management.contact fehlt; ohne Funktionsadresse gibt es keine Auskunft.');
         $waits = false;
-        $request = $this->change($organizationId, $id, ['ready', 'exported'], function (DisclosureRequest $request) use ($by, $organizationId, &$waits): void {
+        $request = $this->change($organizationId, $id, ['ready', 'exported'], function (DisclosureRequest $request) use ($by, $organizationId, $withheld, &$waits): void {
             if (! self::same($request->requested_by_id, self::id($by))) {
                 self::deny('request', 'disclosure_own_request');
             }
             $account = $this->member($by, $organizationId, $request->account_id);
+            if ($withheld && ! PersonalData::seesWithheld($organizationId, $account->id, $by)) {
+                self::deny('withheld', 'not_possible');
+            }
             if ($request->confirmed_by_id === null && $this->needsSecond($by, $organizationId, $account, $request->case_reference)) {
                 $request->forceFill(['status' => 'pending', 'expires_at' => now()->addDays(self::DAYS)])->save();
                 $waits = true;
@@ -122,7 +129,9 @@ final class DisclosureRequests
         }
         Mail::to($contact)->queue(new DisclosureNoticeMail($request->id, now()->toIso8601String()));   // zuerst melden: ohne Meldung keine Auskunft
 
-        return PersonalData::forAdministration($organizationId, $request->account_id, $by, $request->case_reference);
+        $disclosure = PersonalData::forAdministration($organizationId, $request->account_id, $by, $request->case_reference);
+
+        return $withheld ? ['sections' => [], 'not_included' => [], ...array_diff_key($disclosure, ['sections' => true, 'not_included' => true])] : array_diff_key($disclosure, ['withheld' => true]);
     }
 
     public function decide(Authenticatable $by, string $organizationId, string $id, string $decision, ?string $handover): void
@@ -175,6 +184,7 @@ final class DisclosureRequests
             return 0;
         }
         $id = strtolower($accountId);
+        DisclosureRequest::query()->whereRaw('lower(requested_by_id) = ?', [$id])->where('status', 'exported')->each(fn (DisclosureRequest $request) => self::log('request_expired', $request, null, ['step' => 'exported']));   // erstellt, aber ohne Entscheid (AS4)
         $count = (int) DisclosureRequest::query()->whereRaw('lower(account_id) = ?', [$id])->delete()
             + (int) DisclosureRequest::query()->whereRaw('lower(requested_by_id) = ?', [$id])->whereIn('status', DisclosureRequest::OPEN)->delete();
         foreach (['requested_by_id', 'confirmed_by_id'] as $column) {

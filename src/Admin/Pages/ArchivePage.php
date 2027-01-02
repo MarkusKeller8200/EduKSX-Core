@@ -84,7 +84,7 @@ final class ArchivePage extends PageContent
         $name = self::text($request, 'file', 200);
         foreach (app(ArchiveOffers::class)->files($offer) as $path) {
             if (basename($path) === $name) {
-                SecurityLog::step('archive.read', ['type' => 'archive_offer', 'id' => $offer->id], 'ok', $offer->organization_id, ['kind' => $offer->kind], null, new Actor('user', Str::isUuid($actor) ? $actor : null));
+                SecurityLog::step('archive.read', ['type' => 'archive_offer', 'id' => $offer->id], 'ok', $offer->organization_id, ['kind' => $offer->kind, ...(Str::isUuid($actor) ? [] : ['by' => $actor])], null, new Actor('user', Str::isUuid($actor) ? $actor : null));
 
                 return response((string) app(ArchiveOffers::class)->disk()->get($path), 200, [
                     'Content-Type' => 'application/octet-stream',

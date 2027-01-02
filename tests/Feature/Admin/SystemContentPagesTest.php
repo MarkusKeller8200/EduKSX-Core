@@ -212,7 +212,7 @@ final class SystemContentPagesTest extends ContentPagesTestCase
         $response = $this->as($this->person(1, 'viewer'))->page('runtime')->assertOk();
         $data = $response->json('runtime');
         $this->assertSame(['versions', 'stage', 'drivers', 'switches', 'migrations'], array_keys($data));
-        $this->assertSame(['sqlite', 'other'], [$data['drivers']['database'], $data['drivers']['queue']]);
+        $this->assertSame([DB::connection()->getDriverName(), 'other'], [$data['drivers']['database'], $data['drivers']['queue']]);
         $this->assertGreaterThan(0, $data['migrations']['applied']);
         $this->assertSame(PHP_VERSION, $data['versions']['php']);
         $this->assertStringNotContainsString('intern', (string) $response->getContent());

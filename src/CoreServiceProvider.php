@@ -34,6 +34,7 @@ use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Accounts\IdentReturn;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Accounts\StudentPasskeyAccounts;
 use EduKSX\Core\Accounts\StudentPasskeys;
 use EduKSX\Core\Accounts\StudentPasswords;
@@ -42,6 +43,7 @@ use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\SignInEnvironment;
+use EduKSX\Core\Auth\SignInNotices;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
@@ -102,6 +104,7 @@ use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\EmergencyAccess as FederationEmergencyAccess;
 use EduKSX\Core\Federation\Events\AuthModeChanged;
 use EduKSX\Core\Federation\Events\IdentityLinkChanged;
+use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
@@ -110,7 +113,6 @@ use EduKSX\Core\Federation\LinkPolicy;
 use EduKSX\Core\Federation\LinkRequests;
 use EduKSX\Core\Federation\LocalExit;
 use EduKSX\Core\Federation\LoginReturn;
-use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Http\Controllers\AccessAdminController;
 use EduKSX\Core\Http\Controllers\AccessAssignmentsController;
 use EduKSX\Core\Http\Controllers\AccessAuditController;
@@ -279,6 +281,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(StudentPasskeys::forgetAccount(...), 'student-passkeys');
         SecurityLog::forgetting(StudentPasswords::forgetAccount(...), 'student-passwords');
         SecurityLog::forgetting(ProfileRefresh::forgetAccount(...), 'profile-refresh');
+        SignInNotices::usableUsing(ProfileRefresh::addressUsable(...));
+        FederatedLogin::profileTakenUsing(ProfileRefresh::provisioned(...));
         Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
             if (! $event->linked && IdentAccounts::isIdentIssuer($event->issuer)) {
                 ProfileRefresh::unlinked($event->accountId);   // FA9, #686

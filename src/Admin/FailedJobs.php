@@ -4,11 +4,13 @@ namespace EduKSX\Core\Admin;
 
 use Closure;
 use EduKSX\Core\Data\Actor;
+use EduKSX\Core\Disclosure\DisclosureNoticeMail;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Queue\Failed\FailedJobProviderInterface;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -75,7 +77,7 @@ final class FailedJobs
                 'kind' => $kind === '' ? '–' : class_basename($kind),
                 'failed_at' => (string) ($job->failed_at ?? ''),
                 'error' => self::error($job),
-                'can_retry' => isset(self::$repeatable[$kind]),
+                'can_retry' => self::check($kind) !== null,
                 'can_discard' => self::discardable($kind),
             ];
         }
@@ -87,7 +89,8 @@ final class FailedJobs
     public static function retry(string $id, string $accountId): void
     {
         self::once($id, function (object $job, string $kind) use ($id, $accountId): void {
-            if (! isset(self::$repeatable[$kind]) || ! self::valid($job, self::$repeatable[$kind])) {
+            $check = self::check($kind);
+            if ($check === null || ! self::valid($job, $check)) {
                 self::log('queue.job_retried', $kind, $accountId, 'denied');
                 self::deny('job_not_repeatable');
             }
@@ -109,9 +112,15 @@ final class FailedJobs
         });
     }
 
+    /** Die Meldung einer Auskunft (E4-3) lässt sich immer wiederholen und nie verwerfen: Sonst ginge die Kontrolle verloren. */
+    private static function check(string $kind): ?Closure
+    {
+        return $kind === DisclosureNoticeMail::class ? fn (): bool => true : (self::$repeatable[$kind] ?? null);
+    }
+
     private static function discardable(string $kind): bool
     {
-        return self::$protected !== null && $kind !== '' && ! in_array($kind, self::$protected, true) && preg_match(self::PROTECTED_NAMES, class_basename($kind)) !== 1;
+        return $kind !== DisclosureNoticeMail::class && self::$protected !== null && $kind !== '' && ! in_array($kind, self::$protected, true) && preg_match(self::PROTECTED_NAMES, class_basename($kind)) !== 1;
     }
 
     /**
@@ -171,7 +180,8 @@ final class FailedJobs
 
     private static function log(string $action, string $kind, string $accountId, string $result): void
     {
-        SecurityLog::step($action, null, $result, null, ['kind' => $kind === '' ? 'unknown' : class_basename($kind)], null, new Actor('user', $accountId));
+        SecurityLog::step($action, null, $result, null, ['kind' => $kind === '' ? 'unknown' : class_basename($kind), ...(Str::isUuid($accountId) ? [] : ['by' => $accountId])], null,
+            new Actor('user', Str::isUuid($accountId) ? $accountId : null));
     }
 
     private static function provider(): FailedJobProviderInterface

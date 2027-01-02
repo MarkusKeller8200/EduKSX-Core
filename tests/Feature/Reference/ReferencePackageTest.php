@@ -179,7 +179,7 @@ final class ReferencePackageTest extends TestCase
     public function test_eigener_eintrag_ohne_praefix_wird_von_der_datenbank_abgewiesen(): void
     {
         $this->expectException(QueryException::class);
-        DB::table('languages')->insert(['iso_code' => 'zz', 'name' => 'Eigen', 'entry_source' => 'own', 'organization_id' => self::ORG, 'is_active' => true]);
+        DB::transaction(fn () => DB::table('languages')->insert(['iso_code' => 'zz', 'name' => 'Eigen', 'entry_source' => 'own', 'organization_id' => self::ORG, 'is_active' => true]));   // Sicherungspunkt für PostgreSQL
     }
 
     public function test_befehl(): void

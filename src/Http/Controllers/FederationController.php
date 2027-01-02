@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AccountOffer;
 use EduKSX\Core\Federation\AuthorizationRequest;
@@ -19,7 +20,6 @@ use EduKSX\Core\Federation\LoginReturn;
 use EduKSX\Core\Federation\OpenLogin;
 use EduKSX\Core\Federation\PasskeyEnforcement;
 use EduKSX\Core\Federation\ProfileClaims;
-use EduKSX\Core\Federation\ProfileRefresh;
 use EduKSX\Core\Federation\Provider;
 use EduKSX\Core\Federation\ProviderFactor;
 use EduKSX\Core\Federation\TokenClient;
