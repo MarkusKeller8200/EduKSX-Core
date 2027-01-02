@@ -55,9 +55,7 @@ final class RoleRequestsTest extends TestCase
             'roles' => ['admin', 'school_head'],
             'request_ability' => 'users.manage',
             'confirm_ability' => 'roles.confirm',
-            'valid_days' => 7,
             'approver_role_days' => 7,
-            'retention_days' => 365,
             'table' => 'role_requests',
         ]);
     }
@@ -187,7 +185,9 @@ final class RoleRequestsTest extends TestCase
         $this->assertSame($head->id, $second->fresh()?->decided_by_id);
 
         $third = $this->service()->request($admin, $target, 'admin', 'A3');
-        $this->travel(8)->days();
+        $this->travel(29)->days();
+        $this->assertTrue($third->fresh()?->isOpen());
+        $this->travel(2)->days();
         $this->assertDenied(fn () => $this->service()->approve($head, $third), 'verfallen');
         $this->assertSame('expired', $third->fresh()?->status);
 
@@ -195,9 +195,27 @@ final class RoleRequestsTest extends TestCase
         $this->assertSame(1, $this->service()->expireRequestedBy($admin->id));
         $this->assertSame('expired', $fourth->fresh()?->status);
 
+        // verfallene Anträge 30 Tage nach dem Verfall, abgelehnte erst nach 1 Jahr (#678)
+        $this->travel(29)->days();
+        $this->assertSame(0, RoleRequests::prune());
+        $this->travel(2)->days();
+        $this->assertSame(2, RoleRequests::prune());
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], RoleRequest::query()->pluck('id')->all());
+
         $this->travel(400)->days();
         $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
         $this->assertSame(0, RoleRequest::query()->count());
+    }
+
+    /** Der stündliche Lauf schreibt den Verfall ins Protokoll, auch wenn niemand den Antrag öffnet (#678). */
+    public function test_verfall_steht_im_protokoll(): void
+    {
+        $request = $this->service()->request($this->make('1', 'admin'), $this->make('3', 'editor'), 'admin', 'A1');
+        $this->travel(31)->days();
+        $this->artisan('eduksx:rollenantraege')->assertSuccessful();
+        $this->assertSame('expired', $request->fresh()?->status);
+        $entry = DB::table('security_events')->where('action', 'roles.request_expired')->sole();
+        $this->assertSame(['user_id' => $request->target_user_id, 'role_request_id' => $request->id, 'reason' => 'overdue'], json_decode((string) $entry->details, true));
     }
 
     public function test_sperre_des_moduls_zum_beispiel_testmodus(): void

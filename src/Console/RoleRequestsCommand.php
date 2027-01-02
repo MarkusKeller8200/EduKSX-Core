@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Schema;
  */
 final class RoleRequestsCommand extends Command
 {
-    protected $signature = 'eduksx:rollenantraege {--prune : entschiedene Anträge älter als die Frist (1 Jahr) löschen}';
+    protected $signature = 'eduksx:rollenantraege {--prune : entschiedene Anträge nach der Frist löschen (1 Jahr, verfallene 30 Tage)}';
 
     protected $description = 'Rollenanträge (Vier-Augen-Vergabe) verfallen lassen und aufräumen';
 
