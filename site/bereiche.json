@@ -255,6 +255,18 @@
                 "grundlage": "KI-Werkzeuge KW11"
             }
         },
+        "Pdf": {
+            "schicht": "dienste",
+            "kurz": "PDF lesen: Text und Lage der Wörter, Scan erkennen",
+            "angebot": {
+                "titel": "PDF lesen",
+                "gruppe": "hintergrund",
+                "pflicht": "bedingt",
+                "wenn": "es Text aus PDF braucht",
+                "text": "Liest den Text eines PDF auf dem eigenen Server und erkennt eingescannte Seiten.",
+                "grundlage": "Core #650"
+            }
+        },
         "Mcp": {
             "schicht": "einstieg",
             "kurz": "Grundgerüst für MCP-Server: Schalter, Begrenzung, lesende Werkzeuge",
@@ -1277,6 +1289,11 @@
         {
             "von": "System",
             "nach": "Mail",
+            "rueckbezug": false
+        },
+        {
+            "von": "System",
+            "nach": "Pdf",
             "rueckbezug": false
         },
         {

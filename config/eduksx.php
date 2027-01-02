@@ -548,6 +548,22 @@ return [
     ],
 
     /*
+    | PDF lesen (#650): `Pdf\PdfText::read()` mit dem Programm pdftotext (Paket poppler-utils) auf dem eigenen Server. `enabled` nur für
+    | die Systemseite: Dort steht dann, ob das Programm fehlt. Wird eine Grenze überschritten, gibt es keinen Text, nie nur einen Teil.
+    | `min_characters`: Seiten mit weniger Zeichen gelten als ohne Text (Scan).
+    */
+    'pdf' => [
+        'enabled' => false,
+        'pdftotext' => env('EDUKSX_PDFTOTEXT', 'pdftotext'),
+        'max_bytes' => 52428800,
+        'max_pages' => 500,
+        'max_output_bytes' => 20971520,         // Text mit Lage der Wörter, rund 180 000 Wörter; belegt etwa das Dreifache an Arbeitsspeicher
+        'seconds' => 30,
+        'memory_mb' => 512,
+        'min_characters' => 25,
+    ],
+
+    /*
     | Historie data_changes (DB-Standard A7, B2). Tabelle: php artisan vendor:publish --tag=eduksx-history-migrations
     */
     'history' => [
