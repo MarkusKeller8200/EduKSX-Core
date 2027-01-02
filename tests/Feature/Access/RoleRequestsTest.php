@@ -200,6 +200,28 @@ final class RoleRequestsTest extends TestCase
         $this->assertSame(0, RoleRequest::query()->count());
     }
 
+    /** #678: Ab Werk 30 Tage, nie länger; verfallene Anträge verschwinden nach 30 Tagen, entschiedene erst nach der Frist. */
+    public function test_frist_30_tage_und_verfallene_frueher_geloescht(): void
+    {
+        config(['eduksx.role_requests.valid_days' => 90]);
+        $this->assertSame(30, RoleRequests::validDays());
+        config(['eduksx.role_requests.valid_days' => null]);
+        $this->assertSame(1, RoleRequests::validDays());
+        config(['eduksx.role_requests.valid_days' => 30]);
+        $admin = $this->make('1', 'admin');
+        $target = $this->make('3', 'editor');
+        $rejected = $this->service()->request($admin, $target, 'admin', 'A1');
+        $this->service()->reject($admin, $rejected);
+        $open = $this->service()->request($admin, $target, 'admin', 'A2');
+
+        $this->travel(30)->days();
+        $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
+        $this->assertSame('expired', $open->fresh()?->status);
+        $this->travel(31)->days();
+        $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
+        $this->assertSame([$rejected->id], RoleRequest::query()->pluck('id')->all());
+    }
+
     public function test_sperre_des_moduls_zum_beispiel_testmodus(): void
     {
         RoleRequests::denyUsing(fn (Authenticatable $actor, ?Authenticatable $target): ?string => $target?->getAuthIdentifier() === sprintf('0193a1b2-0000-7000-8000-%012d', 9) ? 'Testpersonen nur für Testpersonen.' : null);

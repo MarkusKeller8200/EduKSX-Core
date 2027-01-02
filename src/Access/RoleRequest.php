@@ -10,8 +10,8 @@ use Illuminate\Support\Carbon;
 
 /**
  * Antrag auf eine Rolle mit erweiterten Rechten nach dem Vier-Augen-Prinzip (#49, Quelle Registry #43, KONZEPT-ADMIN
- * AD6/AD7, U32): Antrag mit Auftragsreferenz, Bestätigung durch eine andere berechtigte Person, Verfall nach 7 Tagen,
- * Löschung 1 Jahr nach Entscheid. Ändern nur über RoleRequests.
+ * AD6/AD7, U32): Antrag mit Auftragsreferenz, Bestätigung durch eine andere berechtigte Person, Verfall nach 30 Tagen,
+ * Löschung 1 Jahr nach Entscheid, 30 Tage nach Verfall. Ändern nur über RoleRequests.
  *
  * @property string $id
  * @property string|null $organization_id

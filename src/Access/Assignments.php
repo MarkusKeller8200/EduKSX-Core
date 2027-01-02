@@ -73,6 +73,9 @@ final class Assignments
     /** So viele Tage zeigt der Inspektor entzogene und abgelaufene Zuweisungen noch. */
     public const OVERVIEW_DAYS = 90;
 
+    /** Nach so vielen Tagen verfällt ein offener Antrag; ebenso lange bleibt er danach noch stehen (#678, KONZEPT-ADMINSEITEN E2-3). */
+    public const REQUEST_DAYS = 30;
+
     public const ORG_ADMIN = 'org_admin';
 
     public const PRESIDENT = 'board.president';
@@ -210,6 +213,9 @@ final class Assignments
         self::change($id, $approver, function (stdClass $row, Assignment $assignment) use ($approver): array {
             if ($row->state !== self::REQUESTED) {
                 throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.'], StepReason::NotPossible);
+            }
+            if (self::lapsed($row)) {
+                throw new AssignmentRefused(['Der Antrag ist nach '.self::REQUEST_DAYS.' Tagen verfallen. Bitte den Antrag neu stellen.'], StepReason::NotPossible);
             }
             if ($assignment->validUntil !== null && $assignment->validUntil <= self::now()) {
                 throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.'], StepReason::NotPossible);
@@ -921,7 +927,7 @@ final class Assignments
         $out = [];
         foreach (self::live()->where('organization_id', $organizationId)->where('state', self::REQUESTED)->orderBy('id')->get() as $row) {
             $assignment = self::assignment($row);
-            if ($assignment->validUntil !== null && $assignment->validUntil <= $now) {
+            if (self::lapsed($row) || ($assignment->validUntil !== null && $assignment->validUntil <= $now)) {
                 continue;
             }
             $out[] = [
@@ -1496,6 +1502,25 @@ final class Assignments
 
             return count($ids);
         });
+    }
+
+    /**
+     * Offene Anträge verfallen {@see REQUEST_DAYS} Tage nach dem Stellen; verfallene werden nach weiteren {@see REQUEST_DAYS}
+     * Tagen gelöscht (#678). Gilt auch für ruhende Anträge und nach dem Wechsel zu Ident. Der Verfall steht im
+     * Sicherheitsprotokoll, die Löschung nur als Anzahl.
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @return array{expired: int, pruned: int}
+     */
+    public static function expireRequests(?DateTimeImmutable $now = null): array
+    {
+        return RequestExpiry::run(self::TABLE, 'assignment', 'access.assignment', $now);
+    }
+
+    private static function lapsed(stdClass $row): bool
+    {
+        return RequestExpiry::lapsed($row, self::now());
     }
 
     /**

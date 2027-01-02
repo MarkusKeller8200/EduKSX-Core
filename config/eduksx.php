@@ -89,7 +89,7 @@ return [
         'roles' => [],                          // z. B. ['admin', 'school_head', 'special_needs']
         'request_ability' => null,              // Recht zum Beantragen, z. B. 'users.manage'
         'confirm_ability' => null,              // Recht zum Bestätigen/Ablehnen, z. B. 'roles.confirm'
-        'valid_days' => 7,
+        'valid_days' => 30,                     // höchstens 30; verfallene Anträge werden nach 30 Tagen gelöscht (#678)
         'approver_role_days' => 7,              // wer die eigene Rolle erst so kurz hat, bestätigt nicht
         'retention_days' => 365,
         'table' => 'role_requests',

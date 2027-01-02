@@ -565,6 +565,37 @@ final class AssignmentsTest extends TestCase
         $this->assertSame(0, Assignments::prune());
     }
 
+    /** #678 (E2-3): Ein offener Antrag verfällt nach 30 Tagen, steht im Protokoll und ist nach weiteren 30 Tagen gelöscht. */
+    public function test_open_request_expires_and_is_deleted(): void
+    {
+        $id = Assignments::request(self::assignment(['subject' => 'konto-1']), 'konto-1');
+        $rejected = Assignments::request(self::assignment(['subject' => 'konto-1']), 'konto-1');
+        Assignments::reject($rejected, 'konto-2');
+        $active = Assignments::request(self::assignment(), 'konto-1');
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-17T07:59:59Z'));
+        $this->assertSame(['expired' => 0, 'pruned' => 0], Assignments::expireRequests());
+        $this->assertSame([$id], array_column(Assignments::pending(self::ORG, 'konto-2'), 'id'));
+
+        // verfallen gilt sofort, auch vor dem täglichen Lauf
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-01-17T08:00:00Z'));
+        $this->assertSame([], Assignments::pending(self::ORG, 'konto-2'));
+        $this->assertStringContainsString('verfallen', implode(' ', self::refused(fn () => Assignments::approve($id, 'konto-2'))));
+        $this->assertSame(['expired' => 1, 'pruned' => 0], Assignments::expireRequests());
+        $this->assertSame(['expired' => 0, 'pruned' => 0], Assignments::expireRequests());
+        $entry = DB::table('security_events')->where('action', 'access.assignment.request_expired')->sole();
+        $this->assertSame([$id, self::ORG, 'system'], [$entry->target_id, $entry->organization_id, $entry->actor_type]);
+        $this->assertNotSame([], self::refused(fn () => Assignments::approve($id, 'konto-2')));
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-02-16T07:59:59Z'));
+        $this->assertSame(0, Assignments::expireRequests()['pruned']);
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-02-16T08:00:00Z'));
+        $this->artisan('eduksx:zuweisungen-pruefen')->expectsOutputToContain('Offene Anträge: verfallen 0, gelöscht 1.')->assertSuccessful();
+        $this->assertNull(Assignments::state($id));
+        $this->assertSame(Assignments::REJECTED, Assignments::state($rejected));   // abgelehnt: 5 Jahre (E40)
+        $this->assertSame(Assignments::ACTIVE, Assignments::state($active));
+    }
+
     /** E33: Ohne Sicherheitsprotokoll ändert der Baustein nichts. */
     public function test_without_security_log_nothing_changes(): void
     {

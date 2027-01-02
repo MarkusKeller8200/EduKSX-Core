@@ -491,7 +491,7 @@ Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `sc
 
 **Vier-Augen-Vergabe (#49, optional):** Rollen in `role_requests.roles` nur über einen Antrag mit Auftragsreferenz und
 Bestätigung durch eine zweite berechtigte Person (nie sich selbst, nicht frisch ernannt, nicht von der antragstellenden
-Person angelegt); Verfall nach 7 Tagen, Löschung nach 1 Jahr (`eduksx:rollenantraege`, stündlich), jeder Schritt im
+Person angelegt); Verfall nach 30 Tagen, Löschung 1 Jahr nach dem Entscheid bzw. 30 Tage nach dem Verfall (`eduksx:rollenantraege`, stündlich), jeder Schritt im
 Sicherheitsprotokoll und als Ereignis `RoleRequestChanged` (Mails schickt das Modul). Tabelle:
 `php artisan vendor:publish --tag=eduksx-role-request-migrations`.
 
