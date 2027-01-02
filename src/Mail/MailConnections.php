@@ -459,7 +459,7 @@ final class MailConnections
     }
 
     /**
-     * Microsoft nimmt die Anmeldung nicht mehr an (abgelaufen, widerrufen, Passwort geändert): einmal vermerken und protokollieren (#695).
+     * Microsoft nimmt die Anmeldung nicht mehr an (90 Tage nicht gebraucht oder widerrufen): einmal vermerken und protokollieren (#695).
      *
      * @internal nur der Transport
      */

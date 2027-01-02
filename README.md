@@ -1403,7 +1403,10 @@ Client-Secret und eigenem Zugriff der App (`auth_method` = `app`) bleibt.
 4. Testmail senden. `DELETE /{id}/microsoft` trennt das Konto.
 
 Gespeichert wird nur, wenn sich der Absender selbst angemeldet hat; geteilte Postfächer und Aliasse gehen damit nicht. Das Refresh-Token
-liegt verschlüsselt in `credentials`. Nimmt Microsoft die Anmeldung nicht mehr an (Widerruf, neues Passwort), gehen keine Mails
+liegt verschlüsselt in `credentials`. Jeder Versand verlängert die
+Anmeldung; nach 90 Tagen ohne Versand läuft sie ab. Sie endet auch, wenn jemand die Sitzungen des Kontos widerruft oder ein Admin das
+Passwort im Microsoft 365 Admin Center zurücksetzt. Wechselt das Konto sein Passwort selbst, bleibt sie gültig
+([Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens)). Nimmt Microsoft sie nicht mehr an, gehen keine Mails
 hinaus: `sign_in_required` ist true, die Systemseite warnt, das Ereignis `MicrosoftSignInExpired` kommt einmal. Eine neue Anmeldung
 desselben Kontos genügt. Die Middleware zum Ändern gilt auch für den Rücksprung und braucht eine Sitzung (`web`). Ein Modul mit eigenen
 Routen ruft `MicrosoftSignIn::start()` und `finish()` hinter demselben Recht auf und nennt seine Route in `eduksx.mail.microsoft_callback`.
