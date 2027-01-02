@@ -128,12 +128,14 @@ use EduKSX\Core\Http\Controllers\FederationLinkController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
 use EduKSX\Core\Http\Controllers\StepUpController;
+use EduKSX\Core\Http\IdempotencyKeys;
 use EduKSX\Core\Http\Middleware\AssignRequestId;
 use EduKSX\Core\Http\Middleware\AuthenticateServiceToken;
 use EduKSX\Core\Http\Middleware\CountRequests;
 use EduKSX\Core\Http\Middleware\EndFederatedSession;
 use EduKSX\Core\Http\Middleware\EnsureAdminPage;
 use EduKSX\Core\Http\Middleware\EnsureRecentTwoFactor;
+use EduKSX\Core\Http\Middleware\HandleIdempotency;
 use EduKSX\Core\Http\Middleware\NoStoreWhenAuthenticated;
 use EduKSX\Core\Http\Middleware\RequireAppliedErasureRegister;
 use EduKSX\Core\Http\Middleware\ResolveIdentClaims;
@@ -311,6 +313,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/idempotency' => database_path('migrations')], 'eduksx-idempotency-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/erasure' => database_path('migrations')], 'eduksx-erasure-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/federation' => database_path('migrations')], 'eduksx-federation-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/passkeys' => database_path('migrations')], 'eduksx-passkey-migrations');
@@ -376,6 +379,9 @@ final class CoreServiceProvider extends ServiceProvider
                 if (AccessState::enabled()) {   // auch ohne lokalen Betrieb: Verfall, Löschen und ruhende Zuweisungen (E108)
                     $schedule->call(fn () => PlatformRelease::prune())->hourlyAt(20)->name('eduksx-platform-cutover-prune');
                     $schedule->command('eduksx:zuweisungen-pruefen')->dailyAt('04:10')->name('eduksx-assignment-review')->withoutOverlapping();
+                }
+                if (rescue(fn (): bool => IdempotencyKeys::installed(), false, false)) {
+                    $schedule->call(fn () => IdempotencyKeys::prune())->everyTenMinutes()->name('eduksx-idempotency-prune');
                 }
                 if (GuestAccess::enabled()) {
                     $schedule->call(fn () => GuestAccess::purge())->dailyAt('03:50')->name('eduksx-guest-access-prune');
@@ -559,6 +565,14 @@ final class CoreServiceProvider extends ServiceProvider
 
         Metrics::gauge('emergency_unnoticed', 'Notfallkonten: Zeitpunkte der letzten 30 Tage, an denen Sicherheitsprotokoll und Meldung zugleich ausfielen', fn () => count(FederationEmergencyAccess::unnoticed()));
 
+        // gespeicherte Antworten einer gelöschten Organisation sofort löschen (#655)
+        Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
+            $id = $event->data['organization_id'] ?? null;
+            if (is_string($id) && ! IdentTransitions::returned($id) && IdempotencyKeys::installed()) {
+                IdempotencyKeys::forgetOrganization($id);
+            }
+        });
+
         // Zugänge ohne Konto einer gelöschten Organisation sofort löschen (#149)
         if (GuestAccess::enabled()) {
             Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
@@ -595,6 +609,7 @@ final class CoreServiceProvider extends ServiceProvider
         }
 
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.idempotency', HandleIdempotency::class);
         $this->app->make('router')->aliasMiddleware('eduksx.organization', ScopeToOrganization::class);
         // nach Anmeldung, Claim von Ident und Token eines Dienstes, vor den Modellen aus der Adresse (#566); nur wenn das Modul den
         // Datenbankkontext eingerichtet hat, sonst bleibt die Reihenfolge, wie sie ist

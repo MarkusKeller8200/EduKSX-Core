@@ -38,6 +38,7 @@ final class TableKinds
         'archive_offers' => TableKind::Main,
         'mail_connections' => TableKind::Main,
         'event_outbox' => TableKind::Helper,            // ausgehende Ereignisse (#591): nur Kennungen, 30 Tage nach der Zustellung gelöscht
+        'idempotency_keys' => TableKind::Helper,        // wiederholte API-Anfragen (#655): Prüfwerte und verschlüsselte Antwort, 24 Stunden
         'access_states' => TableKind::Helper,           // Kopie des Sperrstands von Ident (R38), keine Fachdaten
         'access_state_entries' => TableKind::Helper,
         'guest_accesses' => TableKind::Helper,          // Zugang ohne Konto (R13): nur Hashes und Verweise, keine Fachdaten
