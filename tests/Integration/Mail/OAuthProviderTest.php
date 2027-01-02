@@ -128,6 +128,24 @@ final class OAuthProviderTest extends MailIntegrationTestCase
         $this->assertNotNull(MailConnections::find($c->id)->verified_at);
     }
 
+    public function test_graph_sends_as_signed_in_account(): void
+    {
+        $this->microsoftToken();
+        $this->stub(['method' => 'POST', 'urlPath' => '/graph/v1.0/me/sendMail'], ['status' => 202]);
+        $c = MailConnections::create(['name' => 'Microsoft 365', 'provider' => 'microsoft', 'auth_method' => 'account', 'tenant_id' => self::TENANT,
+            'client_id' => self::CLIENT_ID, 'client_secret' => 'ms-secret', 'from_address' => 'noreply@schule.ch']);
+        MailConnections::connectAccount($c, self::TENANT, 'erneuern-1');
+
+        MailConnections::test($c->id, 'empfang@schule.ch');
+
+        $token = $this->recorded('POST', '/ms-login/'.self::TENANT.'/oauth2/v2.0/token');
+        $this->assertSame('refresh_token', self::formValue($token[0], 'grant_type'));
+        $this->assertSame('erneuern-1', self::formValue($token[0], 'refresh_token'));
+        $sent = $this->recorded('POST', '/graph/v1.0/me/sendMail');
+        $this->assertCount(1, $sent);
+        $this->assertStringContainsString('From: Demo <noreply@schule.ch>', (string) base64_decode((string) $sent[0]['body'], true));
+    }
+
     /** @return array<string, array{int, string, TestMailFailure}> */
     public static function rejections(): array
     {

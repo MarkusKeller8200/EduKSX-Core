@@ -35,8 +35,9 @@ final class ConnectionTransport implements TransportInterface
     {
         return match ($connection->provider) {
             'smtp' => self::smtp($connection),
-            'microsoft' => (new GraphTransport((string) $connection->tenant_id, (string) $connection->client_id, $connection->secret('client_secret')))
-                ->forConnection((string) $connection->id),
+            'microsoft' => $connection->usesAccount() ? new GraphAccountTransport($connection)
+                : (new GraphTransport((string) $connection->tenant_id, (string) $connection->client_id, $connection->secret('client_secret')))
+                    ->forConnection((string) $connection->id),
             'google' => (new GmailTransport((string) $connection->client_id, $connection->secret('private_key')))
                 ->forConnection((string) $connection->id),
             default => self::log($logger),

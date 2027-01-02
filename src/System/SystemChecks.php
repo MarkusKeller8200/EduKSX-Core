@@ -187,7 +187,8 @@ final class SystemChecks
                 : SystemCheck::error('Daten', 'Speicher beschreibbar (storage/)', 'Rechte des Volumens prüfen.')],
             'mail' => [MailConnections::configured()
                 ? SystemCheck::ok('Mail', 'Versand eingerichtet', MailConnections::locked() ? 'über die Umgebung' : 'über die Administration')
-                : SystemCheck::warning('Mail', 'Versand eingerichtet', 'Kein geprüfter Versand: Verbindung in der Administration testen oder MAIL_MAILER und MAIL_FROM_ADDRESS setzen.'),
+                : SystemCheck::warning('Mail', 'Versand eingerichtet', ! MailConnections::locked() && MailConnections::default()?->signInRequired() === true
+                    ? 'Das Versandkonto muss sich in der Administration neu bei Microsoft anmelden. Bis dahin gehen keine Mails hinaus.' : 'Kein geprüfter Versand: Verbindung in der Administration testen oder MAIL_MAILER und MAIL_FROM_ADDRESS setzen.'),
                 new SystemCheck('Mail', 'Umleitung auf dev und test', ...MailRedirect::health())],
             'queue' => [$production && config('queue.default') === 'sync'
                 ? SystemCheck::warning('Betrieb', 'Warteschlange (QUEUE_CONNECTION)', 'Mit «sync» gibt es keine Wiederholung bei Fehlern; «database» mit einem Worker verwenden.')

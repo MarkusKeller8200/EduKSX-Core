@@ -3,17 +3,18 @@
 namespace EduKSX\Core\Mail\Transport;
 
 use Illuminate\Support\Facades\Http;
+use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\SentMessage;
 
 /**
  * Microsoft 365 über Microsoft Graph (#91, Entscheid 07.12.2026: nur OAuth, kein SMTP): Client Credentials mit
  * Mandant, Client-ID und Client-Secret, Versand mit `POST /users/{absender}/sendMail` als MIME. Die App braucht die
  * Anwendungsberechtigung `Mail.Send`, beschränkt auf das Absenderpostfach (RBAC for Applications bzw. Application
- * Access Policy).
+ * Access Policy). Mit angemeldetem Versandkonto: {@see GraphAccountTransport} (#695).
  *
  * @internal
  */
-final class GraphTransport extends OAuthTransport
+class GraphTransport extends OAuthTransport
 {
     public const SCOPE = 'https://graph.microsoft.com/.default';
 
@@ -27,10 +28,10 @@ final class GraphTransport extends OAuthTransport
 
     protected function doSend(SentMessage $message): void
     {
-        $sender = rawurlencode($this->sender($message->getEnvelope()));
+        $url = self::endpoint('microsoft_graph', 'https://graph.microsoft.com').$this->sendPath($message->getEnvelope());
         $body = base64_encode($this->mime($message));
         $send = fn () => Http::withToken($this->token())->withBody($body, 'text/plain')->timeout(30)
-            ->post(self::endpoint('microsoft_graph', 'https://graph.microsoft.com')."/v1.0/users/{$sender}/sendMail");
+            ->post($url);
         $response = $send();
         if ($response->status() === 401) {
             $this->forgetToken();
@@ -39,6 +40,11 @@ final class GraphTransport extends OAuthTransport
         if (! $response->successful()) {
             throw new SendRejected('Microsoft Graph: '.self::describe($response));
         }
+    }
+
+    protected function sendPath(Envelope $envelope): string
+    {
+        return '/v1.0/users/'.rawurlencode($this->sender($envelope)).'/sendMail';
     }
 
     /** @return array{0: string, 1: int} */

@@ -5,6 +5,8 @@ namespace EduKSX\Core\Mail;
 use EduKSX\Core\Mail\Transport\OAuthTransport;
 use EduKSX\Core\Problem\ProblemException;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +21,7 @@ use Throwable;
  * E-Mail-Versand als gemeinsamer Baustein (#85), herausgelöst aus dem Glossary (`App\Support\MailSettings`,
  * `MailSetup`, #219, #40) und erweitert: mehrere Verbindungen, genau eine Standard-Verbindung, weitere aktiv oder
  * inaktiv (#88); SMTP und Testmail je Verbindung (#89); Signatur und Antwortadresse (#90); Microsoft 365 über Graph
- * (#91) und Google Workspace über die Gmail-API (#92), beide nur mit OAuth.
+ * (#91), auch mit angemeldetem Versandkonto ({@see MicrosoftSignIn}, #695), und Google Workspace über die Gmail-API (#92), beide nur mit OAuth.
  *
  * - Jede aktive Verbindung ist ein Mailer `eduksx-<id>`; die Standard-Verbindung wird `mail.default` mit ihrem
  *   Absender. Übernommen wird erst, wenn Mail gebraucht wird (nicht beim Start: sonst landeten Werte mit
@@ -42,6 +44,9 @@ final class MailConnections
     public const PROVIDERS = ['smtp', 'microsoft', 'google', 'log'];
 
     public const ENCRYPTIONS = ['none', 'starttls', 'tls'];
+
+    /** Microsoft 365: App-Registrierung mit eigenem Zugriff oder angemeldetes Versandkonto (#695). */
+    public const AUTH_METHODS = ['app', 'account'];
 
     /** Mailer, die nichts versenden. */
     private const NOT_SENDING = ['log', 'array', 'null'];
@@ -235,7 +240,9 @@ final class MailConnections
             $reason = TestMailFailure::of($e);
             Log::warning('Testmail fehlgeschlagen', ['connection' => $connection->id, 'reason' => $reason->value, 'exception' => $e::class, 'code' => $e->getCode()]);
             self::protocol('test_failed', $connection, ['reason' => $reason->value, 'error' => class_basename($e)]);
-            $text = $reason->text($connection->provider);
+            $text = $connection->usesAccount() && $reason === TestMailFailure::SignIn
+                ? 'Das Versandkonto ist bei Microsoft nicht oder nicht mehr angemeldet. Bitte neu anmelden.'
+                : $reason->text($connection->provider);
 
             throw ProblemException::common(422, 'mail_test_failed', 'Die Testmail ging nicht durch. '.$text, errors: ['to' => [$text]]);
         } finally {
@@ -260,7 +267,7 @@ final class MailConnections
         self::apply();
         if (! self::locked()) {
             $default = self::default();
-            if ($default === null || ! $default->verified() || $default->provider === 'log') {
+            if ($default === null || ! $default->verified() || $default->provider === 'log' || $default->signInRequired()) {
                 return false;
             }
         }
@@ -273,7 +280,7 @@ final class MailConnections
     /**
      * Angaben für die Systemseite des Moduls, ohne Zugangsdaten.
      *
-     * @return array{locked: bool, configured: bool, default: string|null, connections: list<array<string, mixed>>, presets: array<string, array<string, mixed>>, redirect: array{active: bool, to: string|null, allowed: list<string>}}
+     * @return array{locked: bool, configured: bool, default: string|null, connections: list<array<string, mixed>>, presets: array<string, array<string, mixed>>, microsoft: array{shared_app: bool, redirect_uri: string|null}, redirect: array{active: bool, to: string|null, allowed: list<string>}}
      */
     public static function overview(): array
     {
@@ -285,6 +292,7 @@ final class MailConnections
             'default' => self::locked() ? (string) config('mail.default') : self::default()?->id,
             'connections' => array_map(fn (MailConnection $c): array => $c->toPublicArray(), $connections),
             'presets' => self::presets(),
+            'microsoft' => ['shared_app' => MicrosoftSignIn::sharedApp(), 'redirect_uri' => MicrosoftSignIn::redirectUri()],   // für das Formular (#695)
             'redirect' => MailRedirect::state(),   // Umleitung auf dev und test (#648)
         ];
     }
@@ -382,14 +390,90 @@ final class MailConnections
      * Sicherheitsprotokoll `mail.connection_<aktion>` (#117): nur ID, Anbieter und Angaben ohne Inhalte – nie Adressen,
      * Server, Benutzernamen oder Zugangsdaten. Ohne Tabelle des Sicherheitsprotokolls entfällt der Eintrag.
      *
+     * @internal
+     *
      * @param  array<string, mixed>  $details
      */
-    private static function protocol(string $action, MailConnection $connection, array $details = []): void
+    public static function protocol(string $action, MailConnection $connection, array $details = []): void
     {
         if (! SecurityLog::installed()) {
             return;
         }
         SecurityLog::record('mail.connection_'.$action, null, ['connection_id' => $connection->id, 'provider' => $connection->provider] + $details);
+    }
+
+    /**
+     * Anmeldung des Versandkontos übernehmen (#695). «Geprüft» bleibt: Ein anderes Konto, ein anderer Mandant oder eine andere App
+     * gehen nur über update(), und das setzt es zurück.
+     *
+     * @internal nur {@see MicrosoftSignIn}
+     */
+    public static function connectAccount(MailConnection $connection, string $tenantId, #[\SensitiveParameter] string $refreshToken): void
+    {
+        self::assertUnlocked();
+        try {
+            $credentials = (array) $connection->getAttribute('credentials');
+        } catch (DecryptException) {
+            $credentials = [];   // APP_KEY gewechselt
+            $connection->setRawAttributes(['credentials' => null] + $connection->getAttributes(), true);   // sonst scheitert der Vergleich beim Speichern
+        }
+        $connection->credentials = array_merge($credentials, ['refresh_token' => $refreshToken]);
+        $connection->tenant_id ??= $tenantId;
+        $connection->sign_in_required_at = null;
+        $connection->save();
+        OAuthTransport::forget($connection->id);
+        self::protocol('signed_in', $connection);
+        self::apply(force: true);
+    }
+
+    /** Anmeldung des Versandkontos entfernen (#695). Die App bleibt in Microsoft 365 eingetragen; dort widerruft sie ein Admin. */
+    public static function disconnectAccount(string $id): MailConnection
+    {
+        self::assertUnlocked();
+        $connection = self::find($id);
+        if ($connection->usesAccount() && $connection->secret('refresh_token') !== '') {
+            $rest = array_diff_key($connection->credentials ?? [], ['refresh_token' => '']);
+            $connection->credentials = $rest === [] ? null : $rest;
+            $connection->sign_in_required_at = null;
+            $connection->verified_at = null;
+            $connection->save();
+            OAuthTransport::forget($connection->id);
+            self::protocol('signed_out', $connection);
+            self::apply(force: true);
+        }
+
+        return $connection;
+    }
+
+    /**
+     * Von Microsoft erneuertes Refresh-Token ablegen (#695). Keine Änderung der Verbindung: ohne Historie und ohne neue `lock_version`,
+     * sonst scheiterte ein offenes Formular. Nur, wenn die Zugangsdaten noch jene der Anfrage sind; eine neue Anmeldung geht vor.
+     *
+     * @internal nur der Transport
+     */
+    public static function renewSignIn(MailConnection $connection, #[\SensitiveParameter] string $refreshToken): void
+    {
+        $read = $connection->getRawOriginal('credentials');
+        $connection->credentials = array_merge($connection->credentials ?? [], ['refresh_token' => $refreshToken]);
+        self::unchanged($connection, $read)->update(['credentials' => $connection->getAttributes()['credentials']]);
+    }
+
+    /**
+     * Microsoft nimmt die Anmeldung nicht mehr an (90 Tage nicht gebraucht oder widerrufen): einmal vermerken und protokollieren (#695).
+     *
+     * @internal nur der Transport
+     */
+    public static function signInExpired(MailConnection $connection): void
+    {
+        if (self::unchanged($connection, $connection->getRawOriginal('credentials'))->whereNull('sign_in_required_at')->update(['sign_in_required_at' => now()]) > 0) {
+            self::protocol('sign_in_expired', $connection);
+            event(new MicrosoftSignInExpired($connection->id));
+        }
+    }
+
+    private static function unchanged(MailConnection $connection, mixed $credentials): Builder
+    {
+        return MailConnection::query()->whereKey($connection->id)->where('credentials', $credentials)->toBase();
     }
 
     private static function assertUnlocked(): void
@@ -420,6 +504,15 @@ final class MailConnections
         $input['provider'] = $provider;
         $has = fn (string $secret): bool => $existing !== null && $existing->provider === $provider && $existing->secret($secret) !== '';
         $email = ['email:rfc', 'max:190'];
+        $account = $provider === 'microsoft' && ($input['auth_method'] ?? ($existing?->usesAccount() === true ? 'account' : 'app')) === 'account';
+        if ($account) {
+            $input['auth_method'] = 'account';
+            if (! Schema::hasColumn((new MailConnection)->getTable(), 'auth_method')) {
+                throw ProblemException::common(409, 'conflict', 'Für die Anmeldung mit Microsoft fehlt eine Migration (eduksx-mail-connection-migrations).');
+            }
+        }
+        // eigene App-Registrierung verlangen, wenn der Betrieb keine stellt
+        $ownApp = ! $account || ! MicrosoftSignIn::sharedApp() || ($input['client_id'] ?? '') !== '';
 
         $rules = [
             'name' => ['required', 'string', 'max:100'],
@@ -441,9 +534,11 @@ final class MailConnections
                 'password' => ['nullable', 'string', 'max:500'],
             ],
             'microsoft' => [
-                'tenant_id' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9.-]+$/'],
-                'client_id' => ['required', 'uuid'],
-                'client_secret' => [$has('client_secret') ? 'nullable' : 'required', 'string', 'max:500'],
+                'auth_method' => ['nullable', Rule::in(self::AUTH_METHODS)],
+                // «common» und «consumers» liessen private Microsoft-Konten zu
+                'tenant_id' => [$account ? 'nullable' : 'required', 'string', 'max:100', 'regex:/^[A-Za-z0-9.-]+$/', ...($account ? ['not_regex:/^(common|consumers)$/i'] : [])],
+                'client_id' => [$ownApp ? 'required' : 'nullable', 'uuid'],
+                'client_secret' => [$ownApp && ! $has('client_secret') ? 'required' : 'nullable', 'string', 'max:500'],
             ],
             'google' => [
                 'service_account' => [$has('private_key') ? 'nullable' : 'required', 'string', 'max:10000', function (string $attribute, mixed $value, \Closure $fail): void {
@@ -481,6 +576,12 @@ final class MailConnections
     {
         $provider = (string) $data['provider'];
         $smtp = $provider === 'smtp';
+        $account = $provider === 'microsoft' && ($data['auth_method'] ?? null) === 'account';
+        $tenant = (string) ($data['tenant_id'] ?? '');
+        if ($account && ($tenant === '' || strtolower($tenant) === 'organizations')) {
+            // leer: den bei der Anmeldung gemerkten Mandanten behalten, solange das Konto dasselbe bleibt
+            $tenant = $connection->usesAccount() && $connection->from_address === strtolower((string) $data['from_address']) ? (string) $connection->tenant_id : '';
+        }
         $connection->fill([
             'name' => $data['name'],
             'provider' => $provider,
@@ -488,9 +589,9 @@ final class MailConnections
             'port' => $smtp ? (int) $data['port'] : null,
             'encryption' => $smtp ? (string) $data['encryption'] : null,
             'username' => $smtp && ($data['username'] ?? '') !== '' ? (string) $data['username'] : null,
-            'tenant_id' => $provider === 'microsoft' ? (string) $data['tenant_id'] : null,
+            'tenant_id' => $provider === 'microsoft' && $tenant !== '' ? $tenant : null,
             'client_id' => match ($provider) {
-                'microsoft' => strtolower((string) $data['client_id']),
+                'microsoft' => ($data['client_id'] ?? '') !== '' ? strtolower((string) $data['client_id']) : null,
                 'google' => isset($data['service_account']) && is_string($data['service_account']) && $data['service_account'] !== ''
                     ? (Transport\GmailTransport::parseServiceAccount($data['service_account'])['client_email'] ?? null)
                     : $connection->client_id,
@@ -503,6 +604,12 @@ final class MailConnections
             'signature_format' => (string) ($data['signature_format'] ?? 'text'),
         ]);
 
+        if ($account !== $connection->usesAccount()) {
+            $connection->auth_method = $account ? 'account' : 'app';
+        }
+        // Eine Anmeldung gilt für dieses Konto, diesen Mandanten und diese App (#695)
+        $signInVoid = ! $account || $connection->isDirty(['provider', 'auth_method', 'tenant_id', 'client_id', 'from_address']);
+
         // Zugangsdaten: nur die des Anbieters; leer = behalten, remove_secrets = entfernen
         $old = $connection->provider === $provider || ! $connection->exists ? ($connection->credentials ?? []) : [];
         $secrets = [];
@@ -513,6 +620,9 @@ final class MailConnections
                 default => (string) ($data[$key] ?? ''),
             };
             $remove = in_array($key, (array) ($data['remove_secrets'] ?? []), true);
+            if (($key === 'refresh_token' && $signInVoid) || ($key === 'client_secret' && $account && $connection->client_id === null)) {
+                continue;
+            }
             $value = $remove ? '' : ($new !== '' ? $new : (string) ($old[$key] ?? ''));
             if ($value !== '') {
                 $secrets[$key] = $value;
@@ -521,6 +631,9 @@ final class MailConnections
         $current = $connection->credentials ?? [];
         if ($secrets !== $current) {
             $connection->credentials = $secrets === [] ? null : $secrets;
+        }
+        if (! isset($secrets['refresh_token']) && ($connection->getAttributes()['sign_in_required_at'] ?? null) !== null) {
+            $connection->sign_in_required_at = null;   // ohne Token gilt ohnehin «nicht angemeldet»
         }
     }
 }

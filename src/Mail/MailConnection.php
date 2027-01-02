@@ -4,6 +4,7 @@ namespace EduKSX\Core\Mail;
 
 use EduKSX\Core\Data\DataChanges;
 use EduKSX\Core\Eloquent\OptimisticLocking;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -25,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $username
  * @property string|null $tenant_id
  * @property string|null $client_id
+ * @property string|null $auth_method
  * @property array<string, string>|null $credentials
  * @property string $from_address
  * @property string|null $from_name
@@ -32,6 +34,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $signature
  * @property string $signature_format
  * @property Carbon|null $verified_at
+ * @property Carbon|null $sign_in_required_at
  * @property Carbon $created_at
  * @property string|null $created_by_id
  * @property Carbon $updated_at
@@ -47,12 +50,12 @@ final class MailConnection extends Model
     /** Felder mit Zugangsdaten je Anbieter (in `credentials`). */
     public const SECRETS = [
         'smtp' => ['password'],
-        'microsoft' => ['client_secret'],
+        'microsoft' => ['client_secret', 'refresh_token'],
         'google' => ['private_key'],
         'log' => [],
     ];
 
-    protected $guarded = ['id', 'lock_version', 'created_at', 'updated_at', 'created_by_id', 'updated_by_id', 'verified_at'];
+    protected $guarded = ['id', 'lock_version', 'created_at', 'updated_at', 'created_by_id', 'updated_by_id', 'verified_at', 'sign_in_required_at'];
 
     protected $hidden = ['credentials'];
 
@@ -72,6 +75,7 @@ final class MailConnection extends Model
             'port' => 'integer',
             'credentials' => 'encrypted:array',
             'verified_at' => 'datetime',
+            'sign_in_required_at' => 'datetime',
             'lock_version' => 'integer',
         ];
     }
@@ -109,6 +113,26 @@ final class MailConnection extends Model
         return array_keys(array_filter($this->credentials ?? [], fn (string $v): bool => $v !== ''));
     }
 
+    /** Microsoft 365 mit angemeldetem Versandkonto statt App-Registrierung mit eigenem Zugriff (#695)? */
+    public function usesAccount(): bool
+    {
+        // ohne die Migration von #695 fehlt die Spalte
+        return $this->provider === 'microsoft' && ($this->getAttributes()['auth_method'] ?? null) === 'account';
+    }
+
+    /** Das Versandkonto muss sich (erneut) bei Microsoft anmelden, vorher gehen keine Mails hinaus (#695). */
+    public function signInRequired(): bool
+    {
+        if (! $this->usesAccount()) {
+            return false;
+        }
+        try {
+            return $this->secret('refresh_token') === '' || ($this->getAttributes()['sign_in_required_at'] ?? null) !== null;
+        } catch (DecryptException) {
+            return true;   // APP_KEY gewechselt: eine neue Anmeldung ersetzt das unlesbare Token
+        }
+    }
+
     /** Geprüft = erfolgreiche Testmail seit der letzten Änderung. */
     public function verified(): bool
     {
@@ -134,6 +158,8 @@ final class MailConnection extends Model
             'username' => $this->username,
             'tenant_id' => $this->tenant_id,
             'client_id' => $this->client_id,
+            'auth_method' => $this->provider === 'microsoft' ? ($this->usesAccount() ? 'account' : 'app') : null,
+            'sign_in_required' => $this->signInRequired(),
             'secrets_set' => $this->secretsSet(),
             'from_address' => $this->from_address,
             'from_name' => $this->from_name,

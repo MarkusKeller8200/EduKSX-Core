@@ -1478,7 +1478,8 @@ nimmt das Recht einzeln ins Berechtigungsmanifest auf, nie zusammen mit `adminis
 Gemeinsamer Baustein (#85, Quelle Glossary `MailSettings`, `MailSetup`, `TestMail`): mehrere **Verbindungen**, genau
 eine ist **Standard**, weitere sind aktiv oder inaktiv (#88). Anbieter: **SMTP** (Server, Port, Verschlüsselung keine,
 STARTTLS oder SSL/TLS, Benutzer, Passwort; #89), **Microsoft 365** nur über Microsoft Graph mit OAuth (Mandant,
-Client-ID, Client-Secret; Anwendungsberechtigung `Mail.Send`, auf das Absenderpostfach beschränkt; #91) und
+Client-ID, Client-Secret; Anwendungsberechtigung `Mail.Send`, auf das Absenderpostfach beschränkt; #91; oder Anmeldung des
+Versandkontos, siehe «Mit Microsoft anmelden»; #695) und
 **Google Workspace** nur über die Gmail-API mit OAuth (Dienstkonto mit domänenweiter Delegation, Bereich `gmail.send`;
 #92). Je Verbindung Absender, Absendername, **Antwortadresse** und **Signatur** als Text oder HTML (HTML bereinigt, Textfassung
 automatisch; #90). Zugangsdaten verschlüsselt mit APP_KEY, nie ausgegeben, in der Historie nur «changed».
@@ -1507,8 +1508,33 @@ Mail::mailer($verbindung->mailer())->to($an)->send(new Einladung);   // bestimmt
 
 Das Mail-Protokoll vermerkt die Bezeichnung der verwendeten Verbindung. Das Formular gehört in `@eduksx/ui` bzw. ins Modul.
 
+**Mit Microsoft anmelden (#695):** Mit `auth_method` = `account` meldet sich das Versandkonto einmal bei Microsoft an. Die Verbindung
+darf danach nur als dieses Konto senden (delegiertes Recht `Mail.Send`), eine Beschränkung in Exchange ist nicht nötig. Der Weg mit
+Client-Secret und eigenem Zugriff der App (`auth_method` = `app`) bleibt.
+
+1. In Microsoft Entra ID eine eigene App-Registrierung nur für diesen Zweck anlegen (Plattform «Web», delegiertes Recht `Mail.Send`).
+   Umleitungs-URI ist `overview()['microsoft']['redirect_uri']`, eine je Installation. Die App gilt für alle Verbindungen
+   (`EDUKSX_MAIL_MICROSOFT_CLIENT_ID`, `EDUKSX_MAIL_MICROSOFT_CLIENT_SECRET`; für mehrere Mandanten als mandantenfähige App) oder steht
+   in der Verbindung (`client_id`, `client_secret`, bei einer App nur für die eigene Organisation auch `tenant_id`).
+2. `POST /{id}/microsoft` liefert `url`; dorthin wechselt die Seite. Mit `admin_consent: true` stimmt zuerst ein Microsoft-Admin für den
+   ganzen Mandanten zu, danach folgt gleich die Anmeldung mit dem Versandkonto.
+3. Microsoft leitet auf `GET /microsoft/callback` zurück, von dort geht es nach `eduksx.mail.microsoft_return_path` mit
+   `?mail_sign_in=<Ergebnis>&connection=<ID>`. Ergebnisse und Texte: `MicrosoftSignInResult` (`connected`, `admin_consent_required`,
+   `denied`, `wrong_account`, `expired`, `unavailable`, `failed`).
+4. Testmail senden. `DELETE /{id}/microsoft` trennt das Konto.
+
+Gespeichert wird nur, wenn sich der Absender selbst angemeldet hat; geteilte Postfächer und Aliasse gehen damit nicht. Das Refresh-Token
+liegt verschlüsselt in `credentials`. Jeder Versand verlängert die
+Anmeldung; nach 90 Tagen ohne Versand läuft sie ab. Sie endet auch, wenn jemand die Sitzungen des Kontos widerruft oder ein Admin das
+Passwort im Microsoft 365 Admin Center zurücksetzt. Wechselt das Konto sein Passwort selbst, bleibt sie gültig
+([Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens)). Nimmt Microsoft sie nicht mehr an, gehen keine Mails
+hinaus: `sign_in_required` ist true, die Systemseite warnt, das Ereignis `MicrosoftSignInExpired` kommt einmal. Eine neue Anmeldung
+desselben Kontos genügt. Die Middleware zum Ändern gilt auch für den Rücksprung und braucht eine Sitzung (`web`). Ein Modul mit eigenen
+Routen ruft `MicrosoftSignIn::start()` und `finish()` hinter demselben Recht auf und nennt seine Route in `eduksx.mail.microsoft_callback`.
+Im Zugriffsprotokoll des Webservers `code` und `state` des Rücksprungs nicht aufzeichnen.
+
 **Härtungen (#117):** Testmail bei gesperrter Administration 409. Änderungen und Testmails im Sicherheitsprotokoll
-(`mail.connection_created|updated|default_set|activated|deactivated|deleted|tested|test_failed`, nur ID, Anbieter und
+(`mail.connection_created|updated|default_set|activated|deactivated|deleted|tested|test_failed|signed_in|signed_out|sign_in_failed|sign_in_expired|admin_consent_reported`, nur ID, Anbieter und
 Namen geänderter Felder). SMTP: Name einmal auflösen, jede Adresse prüfen und genau diese verwenden (kein
 DNS-Rebinding); interne Adressen nur mit `EDUKSX_MAIL_SMTP_PRIVATE_HOSTS=true` (eigener Mailserver im Schulnetz), Ports
 nur aus `eduksx.mail.smtp_ports` (25, 465, 587, 2525). Dieselbe Regel gilt schon beim Speichern, mit Meldung am Feld; ein Name ohne

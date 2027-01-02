@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (127): Versandkonto mit «Mit Microsoft anmelden» verbinden (#695), Zustimmung eines Microsoft-Admins im selben Ablauf. Eine Migration. Kein Bruch. Durch automatische Tests belegt,
+> nicht mit einem echten Mandanten ausprobiert.
+>
 > Stand 02.01.2027 (126): Rückseite ohne Konto innerhalb der Klasse lesen und drucken (#690), Kontoverwaltung unter PostgreSQL mit UUID (#696). Rollenkonzept 1.80 (E132, F151). Keine Migration, kein Bruch. Durch automatische Tests belegt,
 > in keinem Modul ausprobiert; EduKSX-Registry #1044 wartet darauf. Mit echten Daten erst nach der Beurteilung der Fachperson (O55, O67).
 >
