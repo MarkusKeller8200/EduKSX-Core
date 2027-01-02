@@ -72,6 +72,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | E-Mail-Versand | `eduksx.mail.routes` mit `eduksx.mail.middleware` | `eduksx-mail-connection-migrations` | Routen `eduksx.mail.*` |
 | Mail-Protokoll | `eduksx.mail_log.enabled` (Vorgabe an, schreibt nur mit Tabelle) | `eduksx-mail-migrations` | Listener; der Zeitplan `eduksx-mail-log-prune` läuft immer, damit die Löschfrist auch nach dem Ausschalten gilt |
 | Bestätigung mit zweitem Faktor | `eduksx.step_up.routes` | – | Routen `eduksx.step-up*` |
+| Auskunft auf Gesuch | `eduksx.admin_pages.pages.disclosure` | `eduksx-disclosure-migrations` | Zeitplan `eduksx-disclosure-requests` |
 | Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
 | Registrierung mit Einladung (#354) | `eduksx.auth.local`, Einstellung `auth.registration` mit Version des Datenschutzhinweises; `AccountProvisioning` binden | `eduksx-account-request-migrations` | Zeitplan `eduksx-account-requests` (stündlich, erst mit Tabelle) |
@@ -991,10 +992,14 @@ mehreren Organisationen, antwortet die Seite mit 403.
 | `role_requests` Rollenanträge | `role_requests.request_ability` oder `confirm_ability`; braucht `RoleRequestAccounts` und die Migration für den Grund | `request`, `approve`, `reject` |
 | `service_accounts` Servicekonten | `service_accounts.ability` | `create`, `token`, `rotate`, `revoke`, `scopes`, `enable`, `disable`, `responsible`, `deputy`, `deputy-remove`, `accept` |
 | `settings` Einstellungen (ganze Instanz) | eigenes Recht des Moduls | `save`, `secret` |
+| `disclosure` Auskunft | eigenes Recht, dazu `PersonalData::authorizeUsing()`; braucht `ManagedAccounts`, `eduksx.disclosure.assessed_on`, `account_management.contact` und die Migration | `find`, `create`, `release`, `reject`, `export`, `decide` |
+| `archive` Archivangebote | eigenes Recht **und** Leserecht am Original (`ArchiveOffers::readUsing()`) | `file`, `decide` |
+| `trash` Papierkorb | eigenes Recht, dazu das Recht der Art; Wiederherstellen mit `eduksx.trash.restore_ability` | `restore` |
 | `backups` Sicherungen (ganze Instanz) | eigenes Recht des Moduls | keine; weder Download noch Dateinamen |
 | `mail` Mail (ganze Instanz) | eigenes Recht, Schritte mit `manage_ability`, Adressen maskiert nur mit `mail_recipients.read` | `create`, `update`, `default`, `activate`, `deactivate`, `delete`, `test` |
 | `security_log` Sicherheitsprotokoll | fest `access.audit.read` der Rechteverwaltung, nur im lokalen Betrieb mit `AccessAdmin`; kein `ability` nötig | `entries`, `subject`, `export` (Recht `access.audit.export`), je mit `purpose` und `case` |
 | `queue` Warteschlange (ganze Instanz) | eigenes Recht, Schritte mit `manage_ability` | `retry`, `discard` |
+| `retention` Löschfristen | eigenes Recht | keine; 1 bis 4 als «< 5», ältestes Datum nur als Monat und Jahr ab 5 Personen |
 | `runtime` Laufzeit (ganze Instanz) | eigenes Recht | keine; nie Werte der Umgebung |
 
 **Warteschlange (#680):** Das Modul meldet in `boot()`, was sich wiederholen lässt, und prüft davor Konto und Datensatz. Lösch- und Sperraufträge nennt es mit `protect()`; ohne diesen
@@ -1003,6 +1008,21 @@ Aufruf lässt sich nichts verwerfen.
 ```php
 FailedJobs::repeatable(SendInvitation::class, fn (SendInvitation $job): bool => Invitation::open()->whereKey($job->invitation)->exists());
 FailedJobs::protect([DeleteAccount::class, LockAccount::class]);   // leere Liste, wenn es keine gibt
+```
+
+**Auskunft (#681):** Ohne gültiges Datum in `eduksx.disclosure.assessed_on` gibt es weder Seite noch Route, und `PersonalData::forAdministration()` bricht ab. Ablauf:
+
+1. `create` mit Konto, Geschäftsnummer, Prüfung der Identität (`in_person` oder `call_back`) und `represented` bei einer Vertretung.
+2. `release` durch eine zweite Person, wenn das Konto ab Rang 2 geschützt ist oder die Auskunft besonders schützenswerte oder zurückgehaltene Angaben enthält. Der Abruf prüft das
+   nochmals.
+3. `export` liefert die Datei direkt in der Antwort, nur an die Person, die das Gesuch erfasst hat. Auf dem Server bleibt nichts. Die Funktionsadresse erhält eine Meldung ohne Namen.
+4. `decide` hält fest, ob und wie die Angaben nach der Prüfung herausgehen: `open`, `complete` (auch Zurückgehaltenes, nur mit dem Recht dazu) oder `refused`, dazu `handover`.
+
+Wer `forAdministration()` ohne die Seite aufruft, baut Prüfung der Identität, zweite Person und Meldung selbst.
+
+```php
+ArchiveOffers::readUsing('protocols', fn ($by, array $ids): bool => Protocol::whereKey($ids)->get()->every(fn ($p) => Gate::forUser($by)->allows('view', $p)));
+yield new RetentionItem($row->id, $row->due_on, $row->organization_id, personId: $row->pupil_id);   // ohne personId nennt «Löschfristen» kein Datum
 ```
 
 ### Sicherheitsprotokoll
@@ -1327,9 +1347,11 @@ final class TrashedTerms extends TrashKind       // key(), label(), model(), tit
 Trash::register(new TrashedTerms);
 
 $seite = Trash::page();                          // alle Arten mit Recht, zuletzt Gelöschtes zuerst
-Trash::restore('terms', $id);                    // prüft dasselbe Recht; fehlt es, ist die Antwort 404
+Trash::restore('terms', $id);                    // verlangt dazu eduksx.trash.restore_ability; fehlt ein Recht, ist die Antwort 404
 ```
 
+- **Ansehen und Wiederherstellen getrennt (#681):** `allowed()` öffnet die Liste. Wiederherstellen darf nur die Administration, mit dem Recht aus `eduksx.trash.restore_ability`. Es ist
+  `sensitive`, steht allein in seiner Rolle, und keine Vorlage vergibt es; sonst hält der Start an. Ohne diese Angabe stellt niemand etwas wieder her.
 - Nennt die Tabelle eine Organisation, braucht das Modell `BelongsToOrganization`; sonst bricht die Abfrage ab.
 - Bei eingeschränkter Bearbeitung steht `restricted` auf true. Wiederherstellen gibt dann `processing_restricted`, endgültig gelöscht wird erst danach.
 - Ohne `eduksx.retention.enabled` löscht niemand endgültig. Die Systemprüfung `trash` weist darauf hin.

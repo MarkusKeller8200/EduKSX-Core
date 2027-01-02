@@ -22,8 +22,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   `eduksx-role-request-migrations`.
 - **Administrationsseiten, Etappe 3 (#680):** «Sicherungen», «Mail», «Sicherheitsprotokoll», «Warteschlange» und «Laufzeit», ab Werk aus. **Im Modul, sobald «Warteschlange» an
   ist:** wiederholbare Aufträge sowie Lösch- und Sperraufträge mit `Admin\FailedJobs` melden.
+- **Administrationsseiten, Etappe 4 (#681):** «Auskunft», «Archivangebote», «Papierkorb» und «Löschfristen», ab Werk aus. Die Auskunft prüft Identität und zweite Person, entsteht
+  nur in der Antwort und wird ohne Namen gemeldet. **Migration:** Tag `eduksx-disclosure-migrations`. **Im Modul:** Leserecht je Archivart mit `ArchiveOffers::readUsing()` melden und
+  in `RetentionItem` die Person nennen (`personId`), sonst bleiben Angebote und Datum verborgen.
 
 ### Geändert
+- **Papierkorb (#681), Bruch:** Wiederherstellen verlangt neu zusätzlich das Recht aus `eduksx.trash.restore_ability`, auch in der API. **Im Modul:** Recht mit `sensitive` in einer
+  eigenen Rolle anlegen, die keine Vorlage vergibt. Ohne diese Angabe bricht `Trash::restore()` ab, und die Systemprüfung `trash` warnt.
+- **Auskunft durch die Administration (#681), Bruch:** `PersonalData::forAdministration()` ist gesperrt, bis `eduksx.disclosure.assessed_on` das Datum der nachgeführten
+  Folgenabschätzung nennt. **Im Modul:** Folgenabschätzung nachführen, dann das Datum eintragen. Eigene Liste `eduksx.system.checks` mit `admin_pages` ergänzen.
 - **Mail-Protokoll (#680):** höchstens 90 Tage, auch wenn `eduksx.mail_log.retention_days` mehr nennt.
 - **Entschiedene Rollenanträge (#679):** Sie werden neu nach 30 Tagen gelöscht statt nach einem Jahr; `eduksx.role_requests.retention_days` ist auf 30 begrenzt. Der Nachweis bleibt im
   Sicherheitsprotokoll.

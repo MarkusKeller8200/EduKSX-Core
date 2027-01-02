@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use InvalidArgumentException;
 use LogicException;
 
@@ -26,9 +27,11 @@ use LogicException;
  *     Trash::register(new TrashedTerms);
  *
  *     $seite = Trash::page();                       // Liste über alle Arten, für die die Person das Recht hat
- *     Trash::restore('terms', $id);                 // prüft dasselbe Recht
+ *     Trash::restore('terms', $id);                 // nur die Administration, mit `eduksx.trash.restore_ability`
  *
  * - **Frist** an einer Stelle: `eduksx.trash.days` (`EDUKSX_TRASH_DAYS`), Vorgabe 30 Tage ab dem Löschen.
+ * - **Ansehen und Wiederherstellen getrennt** (KONZEPT-ADMINSEITEN E4-8, #681): Ansehen darf, wer das Recht der Art hat. Wiederherstellen
+ *   verlangt dazu das eigene Recht `eduksx.trash.restore_ability`, das keine andere Rolle erhält. Ohne diese Angabe geht es gar nicht.
  * - **Endgültig gelöscht** wird im gemeinsamen Löschlauf ({@see RetentionRun}): Jede Art ist dort eine Kategorie. Ohne
  *   `eduksx.retention.enabled` bleibt alles liegen; die Systemprüfung `trash` weist darauf hin.
  * - **Organisation:** Modelle mit `BelongsToOrganization` zeigen nur die laufende. Nennt die Tabelle eine Organisation, fehlt aber der
@@ -114,12 +117,14 @@ final class Trash
      *
      * @throws ModelNotFoundException<Model>
      * @throws ProblemException `processing_restricted`, solange die Bearbeitung eingeschränkt ist (B13 EB3)
+     * @throws LogicException ohne `eduksx.trash.restore_ability`
      * @throws StaleModel der Eintrag wurde eben endgültig gelöscht oder schon wiederhergestellt
      */
     public static function restore(string $kind, string $id): Model
     {
         $known = self::$kinds[$kind] ?? null;
-        if ($known === null || ! $known->allowed()) {
+        $ability = self::restoreAbility() ?? throw new LogicException('Papierkorb: eduksx.trash.restore_ability fehlt; ohne dieses Recht stellt niemand etwas wieder her.');
+        if ($known === null || ! Gate::allows($ability) || ! $known->allowed()) {
             throw new ModelNotFoundException;
         }
 
@@ -139,6 +144,14 @@ final class Trash
 
             return $entry;
         });
+    }
+
+    /** Recht der Administration zum Wiederherstellen (E4-8); null: nicht eingerichtet. */
+    public static function restoreAbility(): ?string
+    {
+        $ability = config('eduksx.trash.restore_ability');
+
+        return is_string($ability) && $ability !== '' ? $ability : null;
     }
 
     /** @throws ModelNotFoundException<Model> */

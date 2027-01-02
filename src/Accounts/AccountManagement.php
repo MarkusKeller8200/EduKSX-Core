@@ -761,6 +761,12 @@ final class AccountManagement
         return $account !== null && $this->rank($actor, $account) === AccountRank::NORMAL;
     }
 
+    /** @internal Rang des Kontos für andere Abläufe mit zweiter Person, z. B. die Auskunft (#681) */
+    public function rankOf(ManagedAccount $account): int
+    {
+        return $this->rank(null, $account);
+    }
+
     private function rank(?Authenticatable $actor, ManagedAccount $account): int
     {
         $rank = max(AccountRank::of($account->id), $account->emergency ? AccountRank::PLATFORM : AccountRank::NORMAL, $account->privileged ? AccountRank::PROTECTED : AccountRank::NORMAL);

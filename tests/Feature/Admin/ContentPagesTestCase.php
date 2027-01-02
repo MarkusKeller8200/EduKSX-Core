@@ -73,14 +73,14 @@ abstract class ContentPagesTestCase extends TestCase
         Schema::create('page_users', function (Blueprint $t) {
             $t->string('id', 64)->primary();
             $t->string('name');
-            $t->string('role', 20);
+            $t->string('role', 40);
             $t->uuid('organization_id')->nullable();
             $t->string('lock_reason')->nullable();
             $t->string('password')->default('');
         });
         $this->app->bind(ManagedAccounts::class, PageAccounts::class);
         $this->app->bind(RoleRequestAccounts::class, PageAccounts::class);
-        Abilities::registerGates(fn (PageUser $user): array => [$user->role]);
+        Abilities::registerGates(fn (PageUser $user): array => explode(',', $user->role));
         AdminPages::renderUsing(fn (string $view, array $data) => response()->json(['view' => $view] + $data));
         Mail::fake();
     }

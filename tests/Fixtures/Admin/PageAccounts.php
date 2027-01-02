@@ -51,7 +51,7 @@ final class PageAccounts implements ManagedAccounts, RoleRequestAccounts
     {
         $user = PageUser::query()->findOrFail($accountId);
 
-        return $user->organization_id === $organizationId && in_array($right, Abilities::forRoles([$user->role]), true);
+        return $user->organization_id === $organizationId && in_array($right, Abilities::forRoles(explode(',', $user->role)), true);
     }
 
     /** Liefert absichtlich zu viel: Die Organisation prüft auch der Core. */
@@ -106,7 +106,7 @@ final class PageAccounts implements ManagedAccounts, RoleRequestAccounts
 
     private static function rank(PageUser $user): int
     {
-        return AccountRank::of($user->id, Abilities::forRoles([$user->role]));
+        return AccountRank::of($user->id, Abilities::forRoles(explode(',', $user->role)));
     }
 
     private static function present(PageUser $user): ManagedAccount

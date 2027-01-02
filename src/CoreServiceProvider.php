@@ -90,6 +90,7 @@ use EduKSX\Core\Console\VersionJsonCommand;
 use EduKSX\Core\Database\CacheTable;
 use EduKSX\Core\Database\JobOrganization;
 use EduKSX\Core\Database\RowSecurity;
+use EduKSX\Core\Disclosure\DisclosureRequests;
 use EduKSX\Core\Erasure\ErasureGuard;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\EventOutbox;
@@ -270,6 +271,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityHolds::alsoHold(ServiceAccessLog::HOLDS, ServiceAccessLog::hold(...));
         // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
+        // Gesuche um Auskunft (#681)
+        SecurityLog::forgetting(DisclosureRequests::forgetAccount(...), 'disclosure-requests');
         // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
         ClosedAudits::servicesUsing(ServiceAccessLog::forgetOrganization(...));
@@ -316,6 +319,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/service-accounts' => database_path('migrations')], 'eduksx-service-account-migrations');
 
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/disclosure' => database_path('migrations')], 'eduksx-disclosure-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
@@ -418,6 +422,10 @@ final class CoreServiceProvider extends ServiceProvider
                 // Passkey-Pflicht für lokale Konten (#424): Fristen, Ausnahmen, Aufräumen; nur mit Tabellen und Anschluss des Moduls
                 if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => PasskeyRequirement::installed(), false, false)) {
                     $schedule->command('eduksx:passkey-pflicht --nachfuehren')->dailyAt('03:30')->name('eduksx-passkey-requirement')->withoutOverlapping();
+                }
+                // Gesuche um Auskunft (#681): Verfall und Aufräumen, nur mit Tabelle
+                if (rescue(fn (): bool => DisclosureRequests::installed(), false, false)) {
+                    $schedule->call(fn () => DisclosureRequests::prune())->hourlyAt(45)->name('eduksx-disclosure-requests')->withoutOverlapping();
                 }
                 // Wartefrist einer neuen Adresse aus Ident (#686)
                 if (rescue(fn (): bool => ProfileRefresh::installed(), false, false)) {

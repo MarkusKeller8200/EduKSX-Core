@@ -5,6 +5,7 @@ namespace EduKSX\Core\Archive;
 use Closure;
 use EduKSX\Core\Data\Actor;
 use EduKSX\Core\Security\SecurityLog;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +36,9 @@ final class ArchiveOffers
     /** @var array<string, Closure(list<string>, ArchiveOffer): void> */
     private static array $deleters = [];
 
+    /** @var array<string, Closure(Authenticatable, list<string>, ArchiveOffer): bool> */
+    private static array $readers = [];
+
     /**
      * Löschung des Moduls für eine Unterlagenart, aufgerufen nach dem Entscheid der Schule (in der Transaktion).
      *
@@ -48,6 +52,39 @@ final class ArchiveOffers
             return;
         }
         self::$deleters[$kind] = $deleter;
+    }
+
+    /**
+     * Leserecht am Original (KONZEPT-ADMINSEITEN E4-7, #681): Darf diese Person **alle** genannten Unterlagen lesen? Ohne Anmeldung der Art
+     * zeigt die Seite «Archivangebote» das Angebot niemandem.
+     *
+     * @param  (Closure(Authenticatable, list<string>, ArchiveOffer): bool)|null  $allowed
+     */
+    public static function readUsing(string $kind, ?Closure $allowed): void
+    {
+        if ($allowed === null) {
+            unset(self::$readers[$kind]);
+
+            return;
+        }
+        self::$readers[$kind] = $allowed;
+    }
+
+    /**
+     * @return list<string> Arten mit offenen Angeboten, zu denen das Leserecht nicht angemeldet ist
+     *
+     * @internal
+     */
+    public static function unreadableKinds(): array
+    {
+        return array_values(array_diff(ArchiveOffer::query()->where('status', 'offered')->distinct()->orderBy('kind')->pluck('kind')->map(strval(...))->all(), array_keys(self::$readers)));
+    }
+
+    public static function readable(ArchiveOffer $offer, Authenticatable $by): bool
+    {
+        $allowed = self::$readers[$offer->kind] ?? null;
+
+        return $allowed !== null && $allowed($by, $offer->subject_ids, $offer) === true;
     }
 
     public static function reminderDays(): int

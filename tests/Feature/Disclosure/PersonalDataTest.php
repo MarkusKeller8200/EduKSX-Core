@@ -46,6 +46,7 @@ final class PersonalDataTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['eduksx.disclosure.assessed_on' => '2026-12-31']);
         Schema::create('desk_loans', function (Blueprint $t): void {
             $t->uuid('id')->primary();
             $t->uuid('organization_id');
@@ -134,6 +135,23 @@ final class PersonalDataTest extends TestCase
         $entries = DB::table(SecurityLog::table())->where('action', PersonalData::ACTION)->orderBy('id')->pluck('details')->map(fn ($details) => json_decode((string) $details, true))->all();
         $this->assertSame($entries[0]['sections'], $entries[1]['sections']);
         $this->assertSame($entries[0]['entries'] + 1, $entries[1]['entries']);   // nur der Protokolleintrag des ersten Abrufs
+    }
+
+    /** KONZEPT-ADMINSEITEN E4-5 (#681): Auch die API ist ohne gültiges Datum gesperrt. */
+    public function test_administration_is_locked_without_a_valid_assessment_date(): void
+    {
+        PersonalData::authorizeUsing(fn (): bool => true);
+        foreach ([null, '', 'ja', '2026-02-30', '31.12.2026', now()->addDays(2)->toDateString()] as $date) {
+            config(['eduksx.disclosure.assessed_on' => $date]);
+            try {
+                PersonalData::forAdministration(self::A, self::ME, $this->user(self::OTHER), 'AUS-2027-0007');
+                $this->fail('Trotz Sperre erstellt: '.var_export($date, true));
+            } catch (LogicException $e) {
+                $this->assertStringContainsString('assessed_on', $e->getMessage());
+            }
+        }
+        $this->assertSame(0, DB::table(SecurityLog::table())->where('action', PersonalData::ACTION)->count());
+        $this->assertSame('person', PersonalData::forPerson($this->user(self::ME))['version']);
     }
 
     public function test_administration_needs_right_case_and_sees_withheld_only_with_right(): void

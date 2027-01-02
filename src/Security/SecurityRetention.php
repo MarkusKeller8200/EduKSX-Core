@@ -54,7 +54,7 @@ final class SecurityRetention
         'access.decision.exported' => 'sensitive',
         'access.decision.sensitive' => 'sensitive',
         'disclosure.' => 'sensitive',
-        'personal_data.disclosed' => 'sensitive',   // Auskunft «alle Daten einer Person» (#658)
+        'personal_data.' => 'sensitive',   // Auskunft «alle Daten einer Person» samt Freigabe und Entscheid (#658, #681)
         'access.emergency_' => 'emergency',
         'security_log.hold_' => 'holds',
         'access.audit.hold_' => 'holds',

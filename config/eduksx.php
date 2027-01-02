@@ -551,11 +551,22 @@ return [
     ],
 
     /*
+    | Auskunft durch die Administration (KONZEPT-ADMINSEITEN E4-5, #681). `assessed_on`: Tag (JJJJ-MM-TT), an dem das Modul seine
+    | Folgenabschätzung für die Auskunft nachgeführt hat. Ohne gültiges Datum, auch bei einem in der Zukunft, sind Seite, Route und
+    | `PersonalData::forAdministration()` gesperrt. Das Datum ersetzt die fachliche Prüfung nicht.
+    */
+    'disclosure' => [
+        'assessed_on' => null,
+    ],
+
+    /*
     | Papierkorb (DB-Standard B3, #657): Tage bis zum endgültigen Löschen, für alle Arten gleich. Arten meldet das Modul mit
-    | `Trash\Trash::register()` an; endgültig löscht der Löschlauf (`retention.enabled`).
+    | `Trash\Trash::register()` an; endgültig löscht der Löschlauf (`retention.enabled`). `restore_ability`: eigenes Recht der Administration
+    | zum Wiederherstellen (KONZEPT-ADMINSEITEN E4-8). Es steht allein in seiner Rolle, die keine Vorlage vergibt; ohne Angabe geht es nicht.
     */
     'trash' => [
         'days' => env('EDUKSX_TRASH_DAYS', 30),
+        'restore_ability' => null,
     ],
 
     /*
@@ -909,7 +920,7 @@ return [
     | EduKSX-Suite. Sie setzt beide Werte; der Pfad ist der gemeinsame Ordner für Aufträge.
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox', 'admin_pages'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),
