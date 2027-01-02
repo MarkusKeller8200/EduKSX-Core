@@ -37,6 +37,12 @@ final class AccountRights
     /** Als Lehrperson Passkeys der eigenen Klassen bestätigen, {@see StudentPasskeys} (#424, PL9). */
     public const STUDENT_PASSKEY_CONFIRM = 'accounts.student_passkey_confirm';
 
+    /** Freigabe vergessener Passwörter je Klasse ein- und ausschalten, {@see StudentPasswords} (#677, PL-O4). */
+    public const STUDENT_PASSWORD_SWITCH = 'accounts.student_password_switch';
+
+    /** Als Lehrperson das Zurücksetzen eines Passworts in den eigenen Klassen freigeben, {@see StudentPasswords} (#677, PL-O4). */
+    public const STUDENT_PASSWORD_CONFIRM = 'accounts.student_password_confirm';
+
     /** Rechte der Benutzerverwaltung ({@see AccountManagement}). */
     public const MANAGEMENT = [self::VIEW, self::LOCK, self::RESET_FACTOR];
 }

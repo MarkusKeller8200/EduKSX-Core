@@ -30,9 +30,10 @@ final class PasskeyMail extends Mailable implements ShouldBeEncrypted, ShouldQue
         'exception' => 'Befristete Ausnahme von der Passkey-Pflicht',
         'exception_notice' => 'Ausnahme von der Passkey-Pflicht erteilt',
         'student_report' => 'Passkeys der Lernenden: Zusammenfassung',
+        'student_password_report' => 'Passwörter der Lernenden: Zusammenfassung',
     ];
 
-    /** @param  array{until: string, first: int, reset: int, teachers: int, most: int, cases: list<string>}|null  $summary  nur für `student_report` */
+    /** @param  array{until: string, first: int, reset: int, teachers: int, most: int, cases: list<string>}|null  $summary  nur für `student_report` und `student_password_report` */
     public function __construct(public readonly string $kind, #[\SensitiveParameter] public readonly ?string $url = null, public readonly ?string $until = null, public readonly ?string $case = null, public readonly ?array $summary = null)
     {
         if (! isset(self::KINDS[$kind])) {

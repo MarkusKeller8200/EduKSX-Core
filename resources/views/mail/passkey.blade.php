@@ -40,6 +40,16 @@ Wer gehandelt hat und welche Konten betroffen sind, steht im Sicherheitsprotokol
 
 Vorgänge: {{ implode(', ', $summary['cases']) }}
 @endif
+@elseif ($kind === 'student_password_report')
+# Passwörter der Lernenden
+
+Lehrpersonen haben in {{ config('app.name') }} das Zurücksetzen von Passwörtern freigegeben (Stand {{ $summary['until'] }}):
+
+- freigegeben: {{ $summary['reset'] }}, durch {{ $summary['teachers'] }} {{ $summary['teachers'] === 1 ? 'Lehrperson' : 'Lehrpersonen' }}, höchstens {{ $summary['most'] }} je Lehrperson
+
+Wer gehandelt hat und welche Konten betroffen sind, steht im Sicherheitsprotokoll. Diese Nachricht dient nur der Kontrolle, nie der Beurteilung von Lernenden oder Lehrpersonen.
+
+Vorgänge: {{ implode(', ', $summary['cases']) }}
 @else
 # Ausnahme erteilt
 

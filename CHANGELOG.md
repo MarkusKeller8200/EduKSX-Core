@@ -11,6 +11,10 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Aktivierung je Organisation bleiben, gelöscht wird nichts. **Migration:** Tag `eduksx-reference-migrations`, nur für Module, die eine Liste brauchen. Führt das Modul schon eine
   Tabelle mit einem dieser Namen, zuerst die Übernahme planen.
 
+- **Vergessene Passwörter von Lernenden (#677):** Die Lehrperson gibt das Zurücksetzen am Gerät mit einer Kennzahl frei, das Kind setzt das neue Passwort selbst
+  (`Accounts\StudentPasswords`). Je Klasse, ab Werk aus. **Migration:** Tag `eduksx-student-password-migrations`. **Im Modul:** Rechte `accounts.student_password_switch` und
+  `accounts.student_password_confirm`, Seiten am Gerät und für die Lehrperson, vorher die Folgenabschätzung nachführen.
+
 ### Geändert
 - **Offene Anträge verfallen (#678):** Ein Antrag auf eine Rolle gilt 30 Tage, danach lässt er sich nicht mehr bestätigen; 30 Tage später wird er gelöscht. Der Nachweis bleibt im
   Sicherheitsprotokoll. `eduksx.role_requests.valid_days` steht neu auf 30 statt 7 und ist auf 30 begrenzt. Beim ersten täglichen Lauf verfallen auch ältere offene Anträge.

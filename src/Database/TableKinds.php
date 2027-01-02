@@ -68,6 +68,9 @@ final class TableKinds
         'auth_student_passkey_changes' => TableKind::Helper,   // Stand der Passkey-Pflicht für Lernende (#424); nur anhängen, ohne Konto-ID
         'account_student_passkey_requests' => TableKind::Helper,   // Anfragen am Gerät (#424): 15 Minuten, Kennzahl nur als Hash
         'account_student_passkey_resets' => TableKind::Helper,   // «zurückgesetzt am» (#424, PL9): bleibt mit dem Konto, ohne Fremdschlüssel
+        'auth_student_password_groups' => TableKind::Helper,   // Klassen mit Freigabe vergessener Passwörter (#677)
+        'account_student_password_requests' => TableKind::Helper,   // Anfragen am Gerät (#677): 15 Minuten, Kennzahl nur als Hash
+        'account_student_password_resets' => TableKind::Helper,   // «Passwort zurückgesetzt am» (#677, PL9): bleibt mit dem Konto
         'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
         'security_hold_entries' => TableKind::Helper,
         'service_account_audit_holds' => TableKind::Helper,

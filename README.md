@@ -78,6 +78,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Benutzerverwaltung (#95) | `ManagedAccounts` binden, `EDUKSX_ACCOUNT_CONTACT` setzen | `eduksx-account-management-migrations` | Zeitplan `eduksx-account-factor-resets` (alle 10 Minuten, erst mit Tabelle) |
 | Passkey-Pflicht für lokale Konten (#424) | Benutzerverwaltung und Passkeys einrichten, `PasskeyAccounts` binden; schaltet sich danach von selbst ein, ausser mit `EDUKSX_PASSKEY_REQUIRED=false` | `eduksx-account-passkey-migrations` | Zeitplan `eduksx-passkey-requirement` (täglich 03:30, erst mit Tabelle) |
 | Passkey-Pflicht für Lernende (#424) | `StudentPasskeyAccounts` unter `PasskeyAccounts` binden; die Schule schaltet die Pflicht ein | `eduksx-student-passkey-migrations` | läuft im Zeitplan `eduksx-passkey-requirement` mit |
+| Vergessene Passwörter von Lernenden (#677) | `StudentPasskeyAccounts` unter `PasskeyAccounts` binden; die Schule schaltet je Klasse ein | `eduksx-student-password-migrations` | Zeitplan `eduksx-student-passwords` (täglich, erst mit Tabellen) |
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich); Erfassung besonders schützenswerter Angaben nur mit `EDUKSX_GUEST_SENSITIVE_ENTRY` |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
@@ -792,6 +793,28 @@ $students->start($request);                                                   //
 - **Nur gerätegebundene Passkeys** zählen; synchronisierte löscht der tägliche Lauf nach der Frist. Den ersten lehnt der Core auf der üblichen Seite «Passkey
   hinzufügen» ab (`confirmation_required`).
 - **Zusammenfassung:** täglich an `studentPasskeyContact()`, nur Anzahl und Vorgangsnummern, nie Namen. `resets()` zeigt der lernenden Person, wann zurückgesetzt wurde.
+
+### Vergessene Passwörter von Lernenden
+
+`Accounts\StudentPasswords` (#677, KONZEPT-ANMELDUNG §3e PL-O4), je Klasse einschaltbar und ab Werk aus. Für Lernende **ohne** Passkey-Pflicht, die sich
+lokal anmelden: Die Lehrperson gibt das Zurücksetzen am Gerät frei, das Kind setzt das neue Passwort selbst.
+
+```php
+$passwords->enable($request, $gruppe);                          // Recht accounts.student_password_switch, frischer Faktor
+$kennzahl = $passwords->request($request, $konto?->id);         // am Gerät, auch ohne Konto eine Kennzahl
+$passwords->waiting($request);                                  // Ansicht der Lehrperson, nur eigene Klassen
+$passwords->confirm($request, $kontoId, $kennzahl);             // Recht accounts.student_password_confirm, frischer Faktor
+$passwords->status($request);                                   // am Gerät: waiting, confirmed oder expired
+$passwords->complete($request, $passwort, $wiederholung);       // dasselbe Gerät, einmal je Freigabe, mindestens 15 Zeichen
+```
+
+- **Im Modul anschliessen:** dieselbe Schnittstelle `StudentPasskeyAccounts` wie bei den Passkeys, Migration `eduksx-student-password-migrations`, beide Rechte
+  als privilegiert ins Manifest, nie für Lernende oder Eltern. Die Routen am Gerät sperren die Sitzung (`->block()`) und sind je Adresse gedrosselt. `resets()` dauerhaft im Konto der lernenden Person zeigen.
+- **Vor dem Einschalten** die Folgenabschätzung des Moduls nachführen.
+- **Geteiltes Schulgerät:** Die Schule schaltet das Speichern von Passwörtern in den verwalteten Browsern aus; die Seite sagt dem Kind, dass es nicht speichern soll.
+  Ein Attribut im Formular allein verhindert das nicht.
+- **Bleibt gleich:** zweiter Faktor, Passkeys und das bisherige Passwort, bis das Kind fertig ist. Danach enden alle Sitzungen; das Kind meldet sich normal an.
+- **Grenzen und Zusammenfassung** wie bei den Passkeys: 15 Minuten, drei falsche Kennzahlen, 10 Freigaben je Lehrperson und Tag, täglich eine Mail an die Funktionsadresse.
 
 ### AHV-Nummer prüfen
 

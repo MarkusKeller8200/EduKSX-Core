@@ -36,6 +36,7 @@ use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
 use EduKSX\Core\Accounts\StudentPasskeyAccounts;
 use EduKSX\Core\Accounts\StudentPasskeys;
+use EduKSX\Core\Accounts\StudentPasswords;
 use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
@@ -270,9 +271,11 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
         ClosedAudits::servicesUsing(ServiceAccessLog::forgetOrganization(...));
         SecurityLog::forgetting(StudentPasskeys::forgetAccount(...), 'student-passkeys');
+        SecurityLog::forgetting(StudentPasswords::forgetAccount(...), 'student-passwords');
         Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
             if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {
                 StudentPasskeys::forgetOrganization($event->data['organization_id']);
+                StudentPasswords::forgetOrganization($event->data['organization_id']);
                 ClosedAudits::close($event->data['organization_id']);   // ab jetzt liest niemand ihr Protokoll (AI8, #437)
             }
         });
@@ -309,6 +312,7 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-passkeys' => database_path('migrations')], 'eduksx-account-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/student-passkeys' => database_path('migrations')], 'eduksx-student-passkey-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/student-passwords' => database_path('migrations')], 'eduksx-student-password-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
@@ -405,6 +409,10 @@ final class CoreServiceProvider extends ServiceProvider
                 // Passkey-Pflicht für lokale Konten (#424): Fristen, Ausnahmen, Aufräumen; nur mit Tabellen und Anschluss des Moduls
                 if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => PasskeyRequirement::installed(), false, false)) {
                     $schedule->command('eduksx:passkey-pflicht --nachfuehren')->dailyAt('03:30')->name('eduksx-passkey-requirement')->withoutOverlapping();
+                }
+                // Vergessene Passwörter von Lernenden (#677): Zusammenfassung und Aufräumen
+                if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => StudentPasswords::installed(), false, false)) {
+                    $schedule->call(fn () => $this->app->make(StudentPasswords::class)->maintain())->dailyAt('03:40')->name('eduksx-student-passwords')->withoutOverlapping();
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege --prune')->hourly()->name('eduksx-role-requests');
