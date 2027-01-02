@@ -89,6 +89,14 @@ final class TableKinds
         'ident_reconciliation_marks' => TableKind::Helper,     // Bestandsabgleich (#310): Vermerke aus Schritt 1, ohne Subjekt
         'ident_reconciliation_runs' => TableKind::Helper,      // Läufe mit Zahlen, keine Personendaten
         'ident_reconciliation_settings' => TableKind::Helper,  // Schwellen der Notbremse, offener Pflichtlauf
+        // Referenzlisten (#676): Aufbau nach E4a mit fortlaufender ID, global mit eigenen Einträgen der Organisationen; öffentliche Listen
+        'countries' => TableKind::Helper,
+        'languages' => TableKind::Helper,
+        'cantons' => TableKind::Helper,
+        'municipalities' => TableKind::Helper,
+        'localities' => TableKind::Helper,
+        'reference_entry_states' => TableKind::Helper,         // Aktivierung je Organisation, ohne Zeile gilt die Vorgabe
+        'reference_releases' => TableKind::Helper,             // Stand je Liste mit Bericht
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */

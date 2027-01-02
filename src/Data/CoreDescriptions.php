@@ -68,6 +68,13 @@ final class CoreDescriptions
         'auth_passkeys' => ['Passkey eines Kontos zur Anmeldung und als zweiter Faktor', 'Plattform', 'eingerichtet durch die Person selbst, entfernt durch sie oder mit dem Konto (KONZEPT-ANMELDUNG §3a, PK7)'],
         'auth_sign_in_marks' => ['Bekannte Umgebungen eines Kontos für die Mail bei einer ungewohnten Anmeldung', 'Plattform', 'spätestens 180 Tage nach der letzten Anmeldung; höchstens 20 je Konto und Art; gelöscht mit dem Konto (KONZEPT-ROLLEN F141 i)'],
         'federation_logout_marks' => ['Vom OIDC-Anbieter gemeldete Abmeldungen, nur als HMAC-Werte', 'Plattform', '24 Stunden; Löschung stündlich (KONZEPT-ANMELDUNG §4)'],
+        'countries' => ['Land (Referenzliste)', 'Plattform bzw. Organisation', 'mitgeliefert mit dem Datenpaket der Suite oder eigener Eintrag einer Organisation; nichts wird gelöscht, Aufgehobenes endet (DB-Standard E4a)'],
+        'languages' => ['Sprache (Referenzliste)', 'Plattform bzw. Organisation', 'mitgeliefert mit dem Datenpaket der Suite oder eigener Eintrag einer Organisation; nichts wird gelöscht, Aufgehobenes endet (DB-Standard E4a)'],
+        'cantons' => ['Kanton (Referenzliste)', 'Plattform bzw. Organisation', 'mitgeliefert mit dem Datenpaket der Suite oder eigener Eintrag einer Organisation; nichts wird gelöscht, Aufgehobenes endet (DB-Standard E4a)'],
+        'municipalities' => ['Gemeinde (Referenzliste)', 'Plattform bzw. Organisation', 'mitgeliefert mit dem Datenpaket der Suite oder eigener Eintrag einer Organisation; nichts wird gelöscht, Aufgehobenes endet (DB-Standard E4a)'],
+        'localities' => ['Ortschaft mit Postleitzahl (Referenzliste)', 'Plattform bzw. Organisation', 'mitgeliefert mit dem Datenpaket der Suite oder eigener Eintrag einer Organisation; nichts wird gelöscht, Aufgehobenes endet (DB-Standard E4a)'],
+        'reference_entry_states' => ['Aktivierung eines Eintrags der Referenzlisten', 'Organisation', 'gesetzt von der Organisation; ohne Zeile gilt die Vorgabe des Eintrags (DB-Standard E4a)'],
+        'reference_releases' => ['Eingelesener Stand einer Referenzliste', 'Plattform', 'geschrieben beim Einlesen des Datenpakets, wenn es neu ist oder etwas ändert; ohne Personendaten, auch als Quellenangabe'],
         'identity_link_blocks' => ['Gesperrte Verknüpfungen: nach dem Lösen durch die Kontoverwaltung oder solange offen ist, wem das Konto gehört', 'Plattform', 'gelöscht mit der Klärung, der neuen Verknüpfung oder dem Konto (KONZEPT-ANMELDUNG §4a, VK4, VK8)'],
         'identity_link_requests' => ['Anfragen an die Kontoverwaltung, wenn eine Person ihr bisheriges Konto nach dem Lösen nicht selbst bestätigen kann', 'Plattform', 'gelöscht mit der nächsten Verknüpfung oder dem Konto, spätestens nach 7 Tagen; Löschung täglich (KONZEPT-ANMELDUNG §4a, VK4 b)'],
         'identity_link_block_identities' => ['Gelöste Identitäten zu einer Sperre: bis zur Freigabe entsteht für sie kein neues Konto', 'Plattform', 'gelöscht mit der genutzten Freigabe oder dem Konto, spätestens 12 Monate nach dem Lösen; Löschung täglich (KONZEPT-ANMELDUNG §4a, VK4; KONZEPT-ROLLEN GR5)'],
@@ -75,6 +82,15 @@ final class CoreDescriptions
         'ident_reconciliation_marks' => ['Vermerk des Bestandsabgleichs: Konto gesperrt bzw. Zugehörigkeit ruhend', 'Plattform', 'gesetzt, wenn Ident ein Konto oder eine Zugehörigkeit nicht mehr kennt; gelöscht beim Aufheben, mit der Ausführung nach 24 Stunden, mit dem Konto oder ohne Verknüpfung (#310)'],
         'ident_reconciliation_runs' => ['Lauf des Bestandsabgleichs mit Ident', 'Plattform', 'je Lauf Zahlen ohne Personendaten; gelöscht nach 1 Jahr (#310)'],
         'ident_reconciliation_settings' => ['Einstellungen des Bestandsabgleichs', 'Plattform', 'Schwellen der Notbremse und offener Pflichtlauf nach dem Zurückspielen (#310)'],
+    ];
+
+    /** Gemeinsame Spalten der Referenzlisten (DB-Standard E4a). */
+    private const REFERENCE_ENTRY = [
+        'entry_source' => ['Herkunft des Eintrags', 'fester Wert', ['delivered' => 'mitgeliefert, schreibgeschützt', 'own' => 'eigener Eintrag einer Organisation']],
+        'is_active' => ['Aktiv', 'Vorgabe der Lieferung bzw. Zustand des eigenen Eintrags'],
+        'valid_from' => ['Gültig ab', 'leer = offen'],
+        'valid_until' => ['Gültig bis', 'leer = offen; gesetzt, wenn die Quelle den Eintrag aufhebt'],
+        'successor_id' => ['Nachfolger', 'Eintrag derselben Liste, zum Beispiel nach einer Gemeindefusion'],
     ];
 
     /** Tabelle → Spalte → Begriff | [Begriff, Herkunft/Verwendung, Werte]. */
@@ -630,6 +646,52 @@ final class CoreDescriptions
             'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Ruheregisters, die diese Datenbank kennt'],
             'pending_at' => ['Pflichtlauf offen seit', 'gesetzt nach dem Zurückspielen; bis zum gelungenen Abgleich wirken nur Notfallkonten'],
             'pending_reason' => ['Anlass', 'fester Wert', ['restored' => 'Sicherung zurückgespielt', 'rested' => 'alle lokalen Zuweisungen auf Auftrag ruhen gelassen']],
+        ],
+        'countries' => [
+            'iso_code' => ['Ländercode', 'stabiler Schlüssel der Quelle; eigene Einträge mit Präfix «x-»'],
+            'nationality_name' => 'Staatsangehörigkeit',
+            'name' => 'Bezeichnung',
+            ...self::REFERENCE_ENTRY,
+        ],
+        'languages' => [
+            'iso_code' => ['Sprachcode', 'stabiler Schlüssel der Quelle; eigene Einträge mit Präfix «x-»'],
+            'name' => 'Bezeichnung',
+            ...self::REFERENCE_ENTRY,
+        ],
+        'cantons' => [
+            'code' => ['Kantonskürzel', 'stabiler Schlüssel der Quelle; eigene Einträge mit Präfix «x-»'],
+            'country_id' => 'Land',
+            'name' => 'Bezeichnung',
+            ...self::REFERENCE_ENTRY,
+        ],
+        'municipalities' => [
+            'bfs_number' => ['Gemeindenummer BFS', 'stabiler Schlüssel der Quelle; eigene Einträge mit Präfix «x-»'],
+            'canton_id' => 'Kanton',
+            'name' => 'Bezeichnung',
+            ...self::REFERENCE_ENTRY,
+        ],
+        'localities' => [
+            'code' => ['Code der Ortschaft', 'stabiler Schlüssel der Quelle; eigene Einträge mit Präfix «x-»'],
+            'postal_code' => 'Postleitzahl',
+            'country_id' => 'Land',
+            'municipality_id' => 'Gemeinde',
+            'name' => 'Bezeichnung',
+            ...self::REFERENCE_ENTRY,
+        ],
+        'reference_entry_states' => [
+            'list_key' => ['Liste', 'Name der Tabelle mit dem Eintrag'],
+            'entry_id' => ['Eintrag', 'ID in dieser Liste'],
+            'is_active' => ['Aktiv', 'von der Organisation ein- oder ausgeschaltet'],
+        ],
+        'reference_releases' => [
+            'list_key' => ['Liste', 'Name der Tabelle'],
+            'source' => ['Quelle', 'Herausgeberin, als Quellenangabe anzuzeigen'],
+            'version' => ['Stand der Quelle', 'Bezeichnung der Quelle für ihren Stand'],
+            'published_on' => 'Datum der Quelle',
+            'package_version' => ['Version des Datenpakets', 'Jahr.Monat'],
+            'package_hash' => ['Prüfsumme des Datenpakets', 'SHA-256'],
+            'report' => ['Bericht', 'Codes der neuen, geänderten und aufgehobenen Einträge, Anzahl der Vorschläge'],
+            'imported_at' => 'Übernommen am',
         ],
         'erasure_register_state' => [
             'position' => ['Letzte bekannte Zeile', 'Hash der letzten Zeile des Löschregisters, die diese Datenbank kennt; leer, solange nichts gelöscht wurde'],

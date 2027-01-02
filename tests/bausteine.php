@@ -60,6 +60,8 @@ return [
         'angebot' => ['titel' => 'Historie', 'gruppe' => 'nachweis', 'pflicht' => 'pflicht', 'text' => 'Hält fest, wer wann welches Feld geändert hat. Bei Personendaten steht nur «geändert». Eine eigene Historie des Moduls genügt auch.', 'grundlage' => 'DB A7', 'test_ui' => 'core-protokoll']],
     'Database' => ['schicht' => 'basis', 'kurz' => 'StrictSchema, Tabellenarten, Trennung in PostgreSQL', 'suiten' => ['feature', 'integration'], 'abdeckung' => 85, 'msi' => 70,
         'angebot' => ['titel' => 'Strenge Tabellen', 'gruppe' => 'hintergrund', 'pflicht' => 'pflicht', 'text' => 'Die Datenbank weist falsche Werte ab.', 'grundlage' => 'DB A4']],
+    'Reference' => ['schicht' => 'fach', 'kurz' => 'Referenzlisten: Länder, Kantone, Gemeinden, Ortschaften, Sprachen', 'suiten' => ['feature'], 'abdeckung' => 90, 'msi' => null, // #676
+        'angebot' => ['titel' => 'Referenzlisten', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'es Länder, Gemeinden, Ortschaften oder Sprachen zur Auswahl stellt', 'text' => 'Hält amtliche Listen aus einem Datenpaket aktuell. Eigene Einträge der Schule bleiben unverändert.', 'grundlage' => 'DB E4a']],
     'Eloquent' => ['schicht' => 'basis', 'kurz' => 'Optimistisches Sperren, Trennung der Organisationen', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 70,
         'angebot' => ['titel' => 'Gleichzeitiges Bearbeiten', 'gruppe' => 'hintergrund', 'pflicht' => 'bedingt', 'wenn' => 'Daten änderbar sind', 'text' => 'Niemand überschreibt unbemerkt die Änderung einer anderen Person.', 'grundlage' => 'DB A6']],
     'Logging' => ['schicht' => 'dienste', 'kurz' => 'Protokollierung, Debug', 'suiten' => ['feature'], 'abdeckung' => 85, 'msi' => 59, // Ziel 70 %

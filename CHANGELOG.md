@@ -6,6 +6,15 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Referenzlisten (#676):** Länder, Sprachen, Kantone, Gemeinden und Ortschaften als Tabellen; `eduksx:referenzdaten` liest das Datenpaket der Suite ein. Eigene Einträge und die
+  Aktivierung je Organisation bleiben, gelöscht wird nichts. **Migration:** Tag `eduksx-reference-migrations`, nur für Module, die eine Liste brauchen. Führt das Modul schon eine
+  Tabelle mit einem dieser Namen, zuerst die Übernahme planen.
+
+### Geändert
+- **Offene Anträge verfallen (#678):** Ein Antrag auf eine Rolle gilt 30 Tage, danach lässt er sich nicht mehr bestätigen; 30 Tage später wird er gelöscht. Der Nachweis bleibt im
+  Sicherheitsprotokoll. `eduksx.role_requests.valid_days` steht neu auf 30 statt 7 und ist auf 30 begrenzt. Beim ersten täglichen Lauf verfallen auch ältere offene Anträge.
+
 ## [0.21.0] – 2027-01-01
 
 ### Hinzugefügt

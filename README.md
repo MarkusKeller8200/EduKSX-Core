@@ -84,6 +84,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Löschlauf (#595) | `eduksx.retention.enabled`, Arten mit `RetentionRun::register()` | keine | Zeitplan `eduksx-retention` (täglich) |
 | Senden von S4-Ereignissen (#591) | `eduksx.outbox.enabled` mit Empfängern | `eduksx-outbox-migrations` | Zeitplan `eduksx-outbox`, `eduksx-outbox-prune` |
+| Referenzlisten (#676) | Migration installieren, Datenpaket mit `eduksx:referenzdaten` einlesen | `eduksx-reference-migrations` | nichts von selbst |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 | Passkeys (im Aufbau, #351) | Paket `web-auth/webauthn-lib` ab 5.3.18 installieren (optional, `suggest`), Herkunft unter `eduksx.auth.passkeys` | `eduksx-passkey-migrations` | nichts von selbst: das Modul ruft `Auth\Passkeys` aus eigenen Routen auf (Optionen als JSON an den Browser, Antwort zurück), setzt vor der Anmeldung die Organisation des Kontos für das Sicherheitsprotokoll (`OrganizationContext::set()` in `$active` bei `login()` und vor `verifySecondFactor()`) und löscht die Passkeys mit dem Konto (`Passkeys::forgetAccount`) |
 | Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | Routen `eduksx.federation.*` unter `eduksx.federation.prefix`, Einstellungen `federation.{anbieter}.client_secret` |
@@ -1166,6 +1167,53 @@ php artisan eduksx:sitzungen-beenden --ausfuehren --auftrag=<nummer> --kuerzel=<
 Für den Verdacht auf gestohlene Sitzungen, nach dem Wechsel von Schlüsseln oder nach einem Umzug. Beendet sind Sitzungen von Konten und Gästen,
 «Angemeldet bleiben» und angefangene Anmeldungen. Tokens von Servicekonten und Zugangslinks bleiben gültig, der Befehl sagt es. Eigene Sitzungen, z. B.
 am Gerät im Schulzimmer, meldet das Modul an: `AllSessions::alsoEnd($name, $label, $count, $end)`. Im Protokoll steht `system.sessions_ended` mit Anzahlen.
+
+### Referenzlisten (#676)
+
+Länder, Sprachen, Kantone, Gemeinden und Ortschaften mit PLZ als Tabellen (DB-Standard E4a). Den Inhalt liefert ein
+Datenpaket, das EduKSX-Suite baut; der Core liest es ein:
+
+```bash
+php artisan vendor:publish --tag=eduksx-reference-migrations && php artisan migrate   # einmalig
+php artisan eduksx:referenzdaten /pfad/referenzdaten-2027.01.json --sha256=<Prüfsumme>   # -v nennt die Codes
+```
+
+- Alles läuft in einer Transaktion; bei einem Fehler bleibt der alte Stand. Mehrfaches Einlesen ändert nichts, ein älteres
+  Paket als das letzte wird je Liste übergangen.
+- Geändert werden nur mitgelieferte Einträge (`entry_source = delivered`). Eigene Einträge und die Aktivierung je
+  Organisation (`reference_entry_states`) bleiben. Gelöscht wird nichts: Was im Paket fehlt, erhält als `valid_until` das Datum der Quelle.
+- Der Bericht steht je Liste in `reference_releases`, zusammen mit Quelle und Stand für die Quellenangabe.
+- `ReferenceLists::suggestions($organizationId)` nennt eigene Einträge, zu denen es inzwischen einen mitgelieferten gibt.
+  Die Schule entscheidet; das Modul setzt dann `successor_id`.
+- **Im Modul:** Eigene Einträge tragen `organization_id`, `entry_source = own` und einen eindeutigen Code mit Präfix `x-`, am
+  besten mit einer UUID. Auswahllisten zeigen nur aktive und am Stichtag gültige Einträge. Beim Löschen einer Organisation ihre eigenen Einträge und Zeilen in `reference_entry_states` mitnehmen.
+- Der Core prüft die Prüfsumme. Die Signatur des Pakets prüft der Update-Dienst vor dem Auftrag, wie bei einem Image.
+
+Format des Pakets (`eduksx-reference/1`, Version Jahr.Monat); `code` und `name` sind Pflicht, `active` (Vorgabe `true`),
+`valid_from`, `valid_until` und `successor` freiwillig:
+
+```json
+{
+  "format": "eduksx-reference/1",
+  "version": "2027.01",
+  "lists": {
+    "municipalities": {
+      "source": "Bundesamt für Statistik", "version": "Stand 1.1.2027", "published_on": "2027-01-01",
+      "entries": [{"code": "9999", "name": "Musterdorf", "canton": "ZH", "valid_until": null, "successor": null}]
+    }
+  }
+}
+```
+
+| Liste | Code | Weitere Felder |
+| --- | --- | --- |
+| `countries` | ISO-Ländercode | `nationality_name` |
+| `languages` | Sprachcode | – |
+| `cantons` | Kürzel | `country` (Pflicht) |
+| `municipalities` | BFS-Nummer | `canton` (Pflicht) |
+| `localities` | Code der Quelle | `postal_code`, `country` (Pflicht), `municipality` |
+
+Jede enthaltene Liste ist vollständig. Eine Liste, die fehlt, bleibt unverändert.
 
 ### Umzug von SQLite nach PostgreSQL (#596)
 

@@ -198,6 +198,18 @@
                 "grundlage": "DB A4"
             }
         },
+        "Reference": {
+            "schicht": "fach",
+            "kurz": "Referenzlisten: Länder, Kantone, Gemeinden, Ortschaften, Sprachen",
+            "angebot": {
+                "titel": "Referenzlisten",
+                "gruppe": "hintergrund",
+                "pflicht": "bedingt",
+                "wenn": "es Länder, Gemeinden, Ortschaften oder Sprachen zur Auswahl stellt",
+                "text": "Hält amtliche Listen aus einem Datenpaket aktuell. Eigene Einträge der Schule bleiben unverändert.",
+                "grundlage": "DB E4a"
+            }
+        },
         "Eloquent": {
             "schicht": "basis",
             "kurz": "Optimistisches Sperren, Trennung der Organisationen",
@@ -650,6 +662,11 @@
         {
             "von": "Console",
             "nach": "Platform",
+            "rueckbezug": false
+        },
+        {
+            "von": "Console",
+            "nach": "Reference",
             "rueckbezug": false
         },
         {
