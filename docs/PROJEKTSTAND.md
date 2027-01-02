@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (128): Version 0.22.0: Bausteine für Module, Administrationsseiten, Passwörter von Lernenden, Angaben aus Ident und Anmeldung mit Microsoft für den Mailversand, Rollenkonzept bis
+> 1.80, Inhalt siehe (124) bis (127). **Bruch** für Module, die `Trash::restore()` oder `PersonalData::forAdministration()` nutzen. Durch automatische Tests belegt, nicht auf test und nicht mit
+> einem echten Microsoft-Konto ausprobiert. #422 und #585 stehen im Meilenstein 0.23.0.
+>
 > Stand 02.01.2027 (127): Versandkonto mit «Mit Microsoft anmelden» verbinden (#695), Zustimmung eines Microsoft-Admins im selben Ablauf. Eine Migration. Kein Bruch. Durch automatische Tests belegt,
 > nicht mit einem echten Mandanten ausprobiert.
 >
