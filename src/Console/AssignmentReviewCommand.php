@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Schema;
  * Organisations-Admin und die letzte genehmigende Stelle, statt sie zu sperren. Meldet bestehende Zuweisungen, die
  * gegen eine Regel der Vergabe verstossen, und unzulässige Zuordnungen, ohne sie zu ändern (F125, F126). Löscht beendete Zuweisungen nach der
  * Aufbewahrungsfrist (E40). Sperrt Plattformrollen nach versäumter halbjährlicher Überprüfung (E41, E82) und lässt
- * offene Vorschläge aus der Übernahme verfallen (E83). Mit Ident hält er fest, welche lokalen Zuweisungen ruhen (E108). Läuft täglich über den Zeitplan.
+ * offene Vorschläge aus der Übernahme (E83) und offene Anträge nach 30 Tagen (#678) verfallen. Mit Ident hält er fest, welche lokalen Zuweisungen ruhen (E108). Läuft täglich über den Zeitplan.
  *
  * @internal
  */
@@ -39,6 +39,10 @@ final class AssignmentReviewCommand extends Command
         $proposals = RoleProposals::expire();
         if ($platformPruned + $proposals['expired'] + $proposals['pruned'] > 0) {
             $this->line("Plattformrollen gelöscht: {$platformPruned}. Vorschläge aus der Übernahme: verfallen {$proposals['expired']}, gelöscht {$proposals['pruned']}.");
+        }
+        $requests = [Assignments::expireRequests(), PlatformAssignments::expireRequests()];
+        if (array_sum(array_column($requests, 'expired')) + array_sum(array_column($requests, 'pruned')) > 0) {
+            $this->line('Offene Anträge: verfallen '.array_sum(array_column($requests, 'expired')).', gelöscht '.array_sum(array_column($requests, 'pruned')).'.');
         }
         if (AccessState::enabled()) {   // auch ohne Ident: Die Frist ruhender Zuweisungen läuft weiter
             $dormant = DormantAssignments::run();

@@ -38,6 +38,9 @@ final class MailLog
     /** Recht für das Feld `an` in {@see overview()} (MV3, #390). */
     public const RECIPIENTS = 'mail_recipients.read';
 
+    /** Längste Frist in Tagen (E3-3). */
+    public const MAX_DAYS = 90;
+
     public const STATUSES = ['sent', 'failed'];
 
     /** Fehlerschlüssel, wenn sich die Art des Fehlers nicht sicher bestimmen lässt. */
@@ -188,12 +191,12 @@ final class MailLog
         return self::isMailJob(is_array($data) ? (string) ($data['displayName'] ?? '') : '');
     }
 
-    /** Einträge älter als die Frist löschen (Vorgabe 90 Tage); liefert die Anzahl. */
+    /** Einträge älter als die Frist löschen (90 Tage, nie länger; Adminseiten E3-3, #680); liefert die Anzahl. */
     public static function prune(?int $days = null): int
     {
-        $days ??= (int) config('eduksx.mail_log.retention_days', 90);
+        $days = min(self::MAX_DAYS, max(1, $days ?? (int) config('eduksx.mail_log.retention_days', self::MAX_DAYS)));
 
-        return DB::table(self::table())->where('created_at', '<', now()->subDays(max(1, $days)))->delete();
+        return DB::table(self::table())->where('created_at', '<', now()->subDays($days))->delete();
     }
 
     /** Tabelle angelegt (Migration veröffentlicht)? Einmal je Prozess geprüft. */

@@ -195,14 +195,35 @@ final class RoleRequestsTest extends TestCase
         $this->assertSame(1, $this->service()->expireRequestedBy($admin->id));
         $this->assertSame('expired', $fourth->fresh()?->status);
 
-        // verfallene Anträge 30 Tage nach dem Verfall, abgelehnte erst nach 1 Jahr (#678)
+        // abgelehnte 30 Tage nach dem Entscheid (#679), verfallene 30 Tage nach dem Verfall (#678)
         $this->travel(29)->days();
-        $this->assertSame(0, RoleRequests::prune());
-        $this->travel(2)->days();
         $this->assertSame(2, RoleRequests::prune());
-        $this->assertEqualsCanonicalizing([$first->id, $second->id], RoleRequest::query()->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$third->id, $fourth->id], RoleRequest::query()->pluck('id')->all());
+        $this->travel(2)->days();
+        $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
+        $this->assertSame(0, RoleRequest::query()->count());
+    }
 
-        $this->travel(400)->days();
+    /** #678: Ab Werk 30 Tage, nie länger; entschiedene und verfallene Anträge verschwinden nach 30 Tagen, auch bei längerer Einstellung (#679). */
+    public function test_frist_30_tage_und_loeschung_nach_30_tagen(): void
+    {
+        $this->freezeSecond();   // sonst entscheidet ein Sekundenwechsel, ob die Frist schon um ist
+        config(['eduksx.role_requests.valid_days' => 90]);
+        $this->assertSame(30, RoleRequests::validDays());
+        config(['eduksx.role_requests.valid_days' => null]);
+        $this->assertSame(1, RoleRequests::validDays());
+        config(['eduksx.role_requests.valid_days' => 30]);
+        $admin = $this->make('1', 'admin');
+        $target = $this->make('3', 'editor');
+        $rejected = $this->service()->request($admin, $target, 'admin', 'A1');
+        $this->service()->reject($admin, $rejected);
+        $open = $this->service()->request($admin, $target, 'admin', 'A2');
+
+        $this->travel(30)->days();
+        $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
+        $this->assertSame('expired', $open->fresh()?->status);
+        $this->assertSame('rejected', $rejected->fresh()?->status);
+        $this->travel(31)->days();
         $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
         $this->assertSame(0, RoleRequest::query()->count());
     }

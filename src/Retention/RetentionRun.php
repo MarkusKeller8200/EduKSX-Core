@@ -133,6 +133,36 @@ final class RetentionRun
         return new RetentionReport($rows, $waiting, $failures);
     }
 
+    /**
+     * Rohzahlen für die Seite «Löschfristen» (KONZEPT-ADMINSEITEN E4-9, E4-10; #681). Kleine Zahlen unterdrückt erst die Seite: Diese Werte
+     * gehören weder in eine Ausgabe noch in ein Protokoll.
+     *
+     * @return array{rows: list<array{category: string, label: string, deadline: string, active: bool, count: int, soon: int, persons: int|null, oldest: string|null}>, waiting: int, failed: int}
+     *
+     * @internal
+     */
+    public static function figures(int $days, ?string $organizationId): array
+    {
+        $report = self::preview($days, $organizationId);
+        $today = CarbonImmutable::now();
+        $organizations = $organizationId !== null ? [$organizationId] : self::organizations();
+        $rows = [];
+        foreach ($report->rows as $row) {
+            $category = self::$categories[$row['category']];
+            $persons = [];
+            $oldest = null;
+            foreach ($row['count'] > 0 ? ($category->perOrganization() ? $organizations : [null]) : [] as $organization) {
+                foreach (self::process($category, $organization, $today, $today, false)['items'] as $item) {
+                    $oldest = $oldest === null ? $item->dueOn : min($oldest, $item->dueOn);
+                    $persons = $persons === null || $item->personId === null || $item->personId === '' ? null : $persons + [strtolower($item->personId) => true];
+                }
+            }
+            $rows[] = [...$row, 'persons' => $persons === null ? null : count($persons), 'oldest' => $oldest];
+        }
+
+        return ['rows' => $rows, 'waiting' => $report->waiting, 'failed' => $report->failed];
+    }
+
     /** @internal Tests */
     public static function reset(): void
     {
@@ -173,11 +203,12 @@ final class RetentionRun
      * Ein Durchgang für Vorschau und Lauf.
      *
      * @param  CarbonImmutable  $asOf  Stichtag der Frist; in der Vorschau auch später als heute
-     * @return array{due: int, waiting: int, failed: int, errors: array<string, true>} `due`: gelöscht bzw. ohne Hindernis
+     * @return array{due: int, waiting: int, failed: int, errors: array<string, true>, items: list<RetentionItem>} `due`: gelöscht bzw. ohne Hindernis;
+     *                                                                                                             `items`: diese Datensätze, nur in der Vorschau
      */
     private static function process(RetentionCategory $category, ?string $organization, CarbonImmutable $asOf, CarbonImmutable $today, bool $apply): array
     {
-        $tally = ['due' => 0, 'waiting' => 0, 'failed' => 0, 'errors' => []];
+        $tally = ['due' => 0, 'waiting' => 0, 'failed' => 0, 'errors' => [], 'items' => []];
         try {
             $items = self::within($organization, function () use ($category, $asOf): array {
                 $items = [];
@@ -194,6 +225,9 @@ final class RetentionRun
             try {
                 $outcome = self::within($organization, fn (): string => self::item($category, $organization, $item, $asOf, $today, $apply));
                 $tally['due'] += $outcome === 'due' ? 1 : 0;
+                if ($outcome === 'due' && ! $apply) {
+                    $tally['items'][] = $item;
+                }
                 $tally['waiting'] += $outcome === 'waiting' ? 1 : 0;
             } catch (Throwable $e) {
                 $tally['failed']++;
@@ -257,7 +291,7 @@ final class RetentionRun
     }
 
     /**
-     * @param  array{due: int, waiting: int, failed: int, errors: array<string, true>}  $tally
+     * @param  array{due: int, waiting: int, failed: int, errors: array<string, true>, items: list<RetentionItem>}  $tally
      * @return int 1, wenn sich der Nachweis nicht schreiben liess
      */
     private static function evidence(RetentionCategory $category, ?string $organization, int $deleted, array $tally): int

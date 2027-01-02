@@ -20,12 +20,14 @@ use EduKSX\Core\Trash\Trash;
 use EduKSX\Core\Trash\Trashable;
 use EduKSX\Core\Trash\TrashEntry;
 use EduKSX\Core\Trash\TrashKind;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -41,6 +43,8 @@ final class TrashTest extends TestCase
     private const B = '0f1e2d3c-0000-4000-8000-00000000000b';
 
     private const PERSON = '0f1e2d3c-0000-4000-8000-0000000000c1';
+
+    private bool $mayRestore = true;
 
     protected function defineDatabaseMigrations(): void
     {
@@ -66,7 +70,9 @@ final class TrashTest extends TestCase
                 $t->uuid('deleted_by_id')->nullable();
             });
         }
-        config(['eduksx.retention.enabled' => true]);
+        config(['eduksx.retention.enabled' => true, 'eduksx.trash.restore_ability' => 'trash.restore']);
+        $this->actingAs(new GenericUser(['id' => self::PERSON]));
+        Gate::define('trash.restore', fn (): bool => $this->mayRestore);
         RetentionRun::organizationsUsing(fn (): array => [self::A, self::B]);
         DataChanges::resolveActorUsing(fn (): Actor => new Actor('editor', self::PERSON));
         TrashedNotes::$allowed = true;
@@ -116,6 +122,26 @@ final class TrashTest extends TestCase
         $this->assertFalse($note->delete());
         $this->assertStringStartsWith('2027-03-02 08:00:00', DB::table('trash_notes')->value('deleted_at'));
         $this->assertSame(2, DB::table('data_changes')->count());
+    }
+
+    /** KONZEPT-ADMINSEITEN E4-8 (#681): Ansehen und Wiederherstellen sind getrennt, auch ohne Seite. */
+    public function test_restoring_needs_the_own_right_of_the_administration(): void
+    {
+        $note = $this->note();
+        $note->delete();
+        $restore = fn (): Model => OrganizationContext::run(self::A, fn (): Model => Trash::restore('notes', $note->id));
+        $this->mayRestore = false;
+        $this->assertSame(['Notiz'], $this->titles());
+        try {
+            $restore();
+            $this->fail('Ohne das eigene Recht wiederhergestellt.');
+        } catch (ModelNotFoundException) {
+        }
+        config(['eduksx.trash.restore_ability' => null, 'eduksx.system.checks' => ['trash']]);
+        $this->mayRestore = true;
+        $this->assertStringContainsString('restore_ability', implode(' ', array_map(fn (SystemCheck $c): string => $c->hint, SystemChecks::run())));
+        $this->expectException(LogicException::class);
+        $restore();
     }
 
     public function test_restoring_removes_the_person_and_counts_the_version(): void

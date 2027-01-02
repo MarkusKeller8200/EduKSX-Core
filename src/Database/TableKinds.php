@@ -69,6 +69,9 @@ final class TableKinds
         'auth_student_passkey_changes' => TableKind::Helper,   // Stand der Passkey-Pflicht für Lernende (#424); nur anhängen, ohne Konto-ID
         'account_student_passkey_requests' => TableKind::Helper,   // Anfragen am Gerät (#424): 15 Minuten, Kennzahl nur als Hash
         'account_student_passkey_resets' => TableKind::Helper,   // «zurückgesetzt am» (#424, PL9): bleibt mit dem Konto, ohne Fremdschlüssel
+        'auth_student_password_groups' => TableKind::Helper,   // Klassen mit Freigabe vergessener Passwörter (#677)
+        'account_student_password_requests' => TableKind::Helper,   // Anfragen am Gerät (#677): 15 Minuten, Kennzahl nur als Hash
+        'account_student_password_resets' => TableKind::Helper,   // «Passwort zurückgesetzt am» (#677, PL9): bleibt mit dem Konto
         'security_holds' => TableKind::Helper,          // Halt im Sicherheitsprotokoll (#188): Geschäftsnummer und Überprüfung, keine Fachdaten
         'security_hold_entries' => TableKind::Helper,
         'service_account_audit_holds' => TableKind::Helper,
@@ -78,6 +81,7 @@ final class TableKinds
         'processing_restriction_watch' => TableKind::Helper,   // Beobachtung von Schalter und Manifest für die Sperrfrist (#340): keine Personendaten
         'processing_restrictions' => TableKind::Helper,   // eingeschränkte Bearbeitung (E84): technische ID und Geschäftsnummer, keine Fachdaten
         'processing_restriction_graces' => TableKind::Helper,   // Nachfrist nach dem Aufheben (B13 EB6, #523)
+        'disclosure_requests' => TableKind::Helper,   // Gesuche um Auskunft (#681): kurzlebig, ohne Inhalt und Fremdschlüssel
         'account_factor_resets' => TableKind::Helper,   // Zurücksetzen eines zweiten Faktors (#95): kurzlebig, ohne Fremdschlüssel (Kontomodell im Modul)
         'account_requests' => TableKind::Helper,        // Einladung/Registrierung bis zum Konto (#354): kurzlebig, ohne Organisation bei der Plattform
         'auth_passkeys' => TableKind::Helper,           // Passkeys (#351): ohne Fremdschlüssel (Kontomodell im Modul)
@@ -86,10 +90,19 @@ final class TableKinds
         'identity_link_blocks' => TableKind::Helper,    // Neuverknüpfen gesperrt bis zur Freigabe (#453); ohne Kennung der Identität
         'identity_link_requests' => TableKind::Helper,   // Anfragen an die Kontoverwaltung nach dem Lösen (#500), nur als HMAC
         'identity_link_block_identities' => TableKind::Helper,   // gelöste Identitäten zu einer Sperre (#497), nur als HMAC
+        'identity_profile_refreshes' => TableKind::Helper,   // Angaben aus Ident nachführen (#686); nie Werte
         'identity_links' => TableKind::Helper,          // Anmeldung → Konto des Moduls; ohne Fremdschlüssel (Kontomodell im Modul)
         'ident_reconciliation_marks' => TableKind::Helper,     // Bestandsabgleich (#310): Vermerke aus Schritt 1, ohne Subjekt
         'ident_reconciliation_runs' => TableKind::Helper,      // Läufe mit Zahlen, keine Personendaten
         'ident_reconciliation_settings' => TableKind::Helper,  // Schwellen der Notbremse, offener Pflichtlauf
+        // Referenzlisten (#676): Aufbau nach E4a mit fortlaufender ID, global mit eigenen Einträgen der Organisationen; öffentliche Listen
+        'countries' => TableKind::Helper,
+        'languages' => TableKind::Helper,
+        'cantons' => TableKind::Helper,
+        'municipalities' => TableKind::Helper,
+        'localities' => TableKind::Helper,
+        'reference_entry_states' => TableKind::Helper,         // Aktivierung je Organisation, ohne Zeile gilt die Vorgabe
+        'reference_releases' => TableKind::Helper,             // Stand je Liste mit Bericht
     ];
 
     /** @var array<string, array{kind: TableKind, immutable: bool}> */

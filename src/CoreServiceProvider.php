@@ -34,13 +34,16 @@ use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Accounts\IdentReturn;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Accounts\StudentPasskeyAccounts;
 use EduKSX\Core\Accounts\StudentPasskeys;
+use EduKSX\Core\Accounts\StudentPasswords;
 use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Auth\AllowedDomains;
 use EduKSX\Core\Auth\LocalLogin;
 use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\SignInEnvironment;
+use EduKSX\Core\Auth\SignInNotices;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Backup\BackupRestore;
 use EduKSX\Core\Console\AccessStateCommand;
@@ -73,6 +76,7 @@ use EduKSX\Core\Console\MoveDatabaseCommand;
 use EduKSX\Core\Console\PasskeyEnforcementCommand;
 use EduKSX\Core\Console\PasskeyRequirementCommand;
 use EduKSX\Core\Console\PlatformOperatorCommand;
+use EduKSX\Core\Console\ReferenceDataCommand;
 use EduKSX\Core\Console\RestRegisterCommand;
 use EduKSX\Core\Console\ResumeAdminCommand;
 use EduKSX\Core\Console\RetentionCommand;
@@ -88,6 +92,7 @@ use EduKSX\Core\Console\VersionJsonCommand;
 use EduKSX\Core\Database\CacheTable;
 use EduKSX\Core\Database\JobOrganization;
 use EduKSX\Core\Database\RowSecurity;
+use EduKSX\Core\Disclosure\DisclosureRequests;
 use EduKSX\Core\Erasure\ErasureGuard;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\EventOutbox;
@@ -99,6 +104,7 @@ use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\EmergencyAccess as FederationEmergencyAccess;
 use EduKSX\Core\Federation\Events\AuthModeChanged;
 use EduKSX\Core\Federation\Events\IdentityLinkChanged;
+use EduKSX\Core\Federation\FederatedLogin;
 use EduKSX\Core\Federation\FederatedSessions;
 use EduKSX\Core\Federation\Federation;
 use EduKSX\Core\Federation\IdentAccounts;
@@ -120,11 +126,13 @@ use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
 use EduKSX\Core\Http\Controllers\AdminPagesController;
+use EduKSX\Core\Http\Controllers\AdminPageStepsController;
 use EduKSX\Core\Http\Controllers\BackChannelLogoutController;
 use EduKSX\Core\Http\Controllers\BackupController;
 use EduKSX\Core\Http\Controllers\FederationAccountController;
 use EduKSX\Core\Http\Controllers\FederationController;
 use EduKSX\Core\Http\Controllers\FederationLinkController;
+use EduKSX\Core\Http\Controllers\FederationProfileController;
 use EduKSX\Core\Http\Controllers\MailConnectionController;
 use EduKSX\Core\Http\Controllers\ReceivePlatformEvent;
 use EduKSX\Core\Http\Controllers\StepUpController;
@@ -272,13 +280,25 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityHolds::alsoHold(ServiceAccessLog::HOLDS, ServiceAccessLog::hold(...));
         // Vorgänge zum Zurücksetzen des zweiten Faktors (#95)
         SecurityLog::forgetting(AccountManagement::forgetAccount(...), 'account-factor-resets');
+        // Gesuche um Auskunft (#681)
+        SecurityLog::forgetting(DisclosureRequests::forgetAccount(...), 'disclosure-requests');
         // Ausnahme, Deaktivierung und offene Links der Passkey-Pflicht (#424)
         SecurityLog::forgetting(PasskeyRequirement::forgetAccount(...), 'passkey-requirement');
         ClosedAudits::servicesUsing(ServiceAccessLog::forgetOrganization(...));
         SecurityLog::forgetting(StudentPasskeys::forgetAccount(...), 'student-passkeys');
+        SecurityLog::forgetting(StudentPasswords::forgetAccount(...), 'student-passwords');
+        SecurityLog::forgetting(ProfileRefresh::forgetAccount(...), 'profile-refresh');
+        SignInNotices::usableUsing(ProfileRefresh::addressUsable(...));
+        FederatedLogin::profileTakenUsing(ProfileRefresh::provisioned(...));
+        Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
+            if (! $event->linked && IdentAccounts::isIdentIssuer($event->issuer)) {
+                ProfileRefresh::unlinked($event->accountId);   // FA9, #686
+            }
+        });
         Event::listen('eduksx:ident.organization.deleted', function (PlatformEventReceived $event): void {
             if (is_string($event->data['organization_id'] ?? null) && ! IdentTransitions::returned($event->data['organization_id'])) {
                 StudentPasskeys::forgetOrganization($event->data['organization_id']);
+                StudentPasswords::forgetOrganization($event->data['organization_id']);
                 ClosedAudits::close($event->data['organization_id']);   // ab jetzt liest niemand ihr Protokoll (AI8, #437)
             }
         });
@@ -310,11 +330,13 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/service-accounts' => database_path('migrations')], 'eduksx-service-account-migrations');
 
         $this->publishesMigrations([__DIR__.'/../database/migrations/archive' => database_path('migrations')], 'eduksx-archive-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/disclosure' => database_path('migrations')], 'eduksx-disclosure-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/role-requests' => database_path('migrations')], 'eduksx-role-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-requests' => database_path('migrations')], 'eduksx-account-request-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-management' => database_path('migrations')], 'eduksx-account-management-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/account-passkeys' => database_path('migrations')], 'eduksx-account-passkey-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/student-passkeys' => database_path('migrations')], 'eduksx-student-passkey-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/student-passwords' => database_path('migrations')], 'eduksx-student-password-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-state' => database_path('migrations')], 'eduksx-access-state-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/guest-access' => database_path('migrations')], 'eduksx-guest-access-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/access-assignments' => database_path('migrations')], 'eduksx-access-assignment-migrations');
@@ -325,9 +347,10 @@ final class CoreServiceProvider extends ServiceProvider
         $this->publishesMigrations([__DIR__.'/../database/migrations/sign-in-environment' => database_path('migrations')], 'eduksx-sign-in-environment-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/processing-restrictions' => database_path('migrations')], 'eduksx-processing-restriction-migrations');
         $this->publishesMigrations([__DIR__.'/../database/migrations/ident-reconciliation' => database_path('migrations')], 'eduksx-ident-reconciliation-migrations');
+        $this->publishesMigrations([__DIR__.'/../database/migrations/reference' => database_path('migrations')], 'eduksx-reference-migrations');
 
         if ($this->app->runningInConsole()) {
-            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, EndSessionsCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, MoveDatabaseCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RetentionCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, SendEventsCommand::class, VersionJsonCommand::class]);
+            $this->commands([AccessStateCommand::class, AccountRequestsCommand::class, ArchiveOffersCommand::class, AssignmentReviewCommand::class, AuthModeCommand::class, BackupCommand::class, BackupListCommand::class, BackupRestoreCommand::class, DatabaseRolesCommand::class, DebugCommand::class, EmergencyAccountCommand::class, EmergencyRoleCommand::class, EndSessionsCommand::class, ErasureRegisterCommand::class, FederationCheckCommand::class, FirstAdminCommand::class, IdentReconciliationCommand::class, IdentReturnCommand::class, IdentSwitchCommand::class, IdentityLinksCommand::class, LiftLockCommand::class, LockAccountCommand::class, LogPackageCommand::class, MailLogCommand::class, ManifestBaselineCommand::class, ModuleInitCommand::class, MoveDatabaseCommand::class, PasskeyEnforcementCommand::class, PasskeyRequirementCommand::class, PlatformOperatorCommand::class, ReferenceDataCommand::class, ResumeAdminCommand::class, RoleTakeoverCommand::class, RoleRequestsCommand::class, RestRegisterCommand::class, RetentionCommand::class, RolesMatrixCommand::class, RowSecurityCommand::class, SchoolAuditCommand::class, SecondFactorCommand::class, SecurityLogCommand::class, SendEventsCommand::class, VersionJsonCommand::class]);
         }
         if (config('eduksx.schedule', true)) {
             $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -414,6 +437,18 @@ final class CoreServiceProvider extends ServiceProvider
                 // Passkey-Pflicht für lokale Konten (#424): Fristen, Ausnahmen, Aufräumen; nur mit Tabellen und Anschluss des Moduls
                 if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => PasskeyRequirement::installed(), false, false)) {
                     $schedule->command('eduksx:passkey-pflicht --nachfuehren')->dailyAt('03:30')->name('eduksx-passkey-requirement')->withoutOverlapping();
+                }
+                // Gesuche um Auskunft (#681): Verfall und Aufräumen, nur mit Tabelle
+                if (rescue(fn (): bool => DisclosureRequests::installed(), false, false)) {
+                    $schedule->call(fn () => DisclosureRequests::prune())->hourlyAt(45)->name('eduksx-disclosure-requests')->withoutOverlapping();
+                }
+                // Wartefrist einer neuen Adresse aus Ident (#686)
+                if (rescue(fn (): bool => ProfileRefresh::installed(), false, false)) {
+                    $schedule->call(fn () => ProfileRefresh::prune())->dailyAt('03:50')->name('eduksx-profile-refresh')->withoutOverlapping();
+                }
+                // Vergessene Passwörter von Lernenden (#677): Zusammenfassung und Aufräumen
+                if ($this->app->bound(PasskeyAccounts::class) && rescue(fn (): bool => StudentPasswords::installed(), false, false)) {
+                    $schedule->call(fn () => $this->app->make(StudentPasswords::class)->maintain())->dailyAt('03:40')->name('eduksx-student-passwords')->withoutOverlapping();
                 }
                 if (RoleRequests::roles() !== []) {
                     $schedule->command('eduksx:rollenantraege --prune')->hourly()->name('eduksx-role-requests');
@@ -748,6 +783,10 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('konto/abbrechen', [FederationAccountController::class, 'cancel'])->middleware('throttle:eduksx-federation-link')->name('account.cancel');
                     Route::post('konto/verknuepfen', [FederationAccountController::class, 'link'])->middleware('throttle:eduksx-federation-link')->name('account.link');
                     Route::get('konto/angelegt', [FederationAccountController::class, 'created'])->name('account.created');
+                    Route::get('konto/angaben', [FederationProfileController::class, 'show'])->name('profile');
+                    Route::post('konto/angaben', [FederationProfileController::class, 'accept'])->middleware('throttle:eduksx-federation-link')->block()->name('profile.accept');
+                    Route::post('konto/angaben/spaeter', [FederationProfileController::class, 'later'])->middleware('throttle:eduksx-federation-link')->name('profile.later');
+                    Route::post('konto/angaben/neu', [FederationProfileController::class, 'start'])->middleware('throttle:eduksx-federation-link')->name('profile.start');
                     Route::get('{provider}', [FederationController::class, 'redirect'])->middleware('throttle:eduksx-federation')->name('redirect');
                     Route::get('{provider}/rueck', [FederationController::class, 'callback'])->middleware('throttle:eduksx-federation')->name('callback');
                     Route::get('{provider}/bestaetigen', [FederationController::class, 'stepUp'])->middleware('throttle:eduksx-federation-link')->name('step-up');
@@ -813,8 +852,15 @@ final class CoreServiceProvider extends ServiceProvider
         if (AdminPages::enabled() !== []) {
             Route::middleware(AdminPages::middleware())->group(function (): void {
                 foreach (AdminPages::enabled() as $page) {
-                    Route::get(AdminPages::path($page), [AdminPagesController::class, $page])
-                        ->middleware(['eduksx.throttle:eduksx-admin-'.$page.',60', 'eduksx.admin-page:'.$page, ...($page === 'api' ? ['eduksx.api-console'] : [])])->name(AdminPages::routeName($page));
+                    foreach (AdminPages::steps($page) as $step) {
+                        $reads = in_array($step, AdminPages::CONTENT[$page]::reading(), true);
+                        Route::post(AdminPages::path($page).'/'.$step, [AdminPageStepsController::class, 'step'])->defaults('page', $page)->defaults('step', $step)
+                            ->middleware(['eduksx.throttle:eduksx-admin-'.str_replace('_', '-', $page).'-step,30', 'eduksx.admin-page:'.$page, ...($reads ? [] : ['eduksx.step-up'])])
+                            ->name(AdminPages::routeName($page).'.'.$step);
+                    }
+                    $content = isset(AdminPages::CONTENT[$page]);
+                    Route::get(AdminPages::path($page), $content ? [AdminPageStepsController::class, 'show'] : [AdminPagesController::class, $page])->defaults('page', $page)
+                        ->middleware(['eduksx.throttle:eduksx-admin-'.str_replace('_', '-', $page).',60', 'eduksx.admin-page:'.$page, ...($page === 'api' ? ['eduksx.api-console'] : [])])->name(AdminPages::routeName($page));
                 }
                 if (AdminPages::isEnabled('api')) {
                     Route::prefix(AdminPages::path('api'))->name('eduksx.admin.api.')->middleware(['eduksx.throttle:eduksx-admin-api,60', 'eduksx.admin-page:api'])->group(function (): void {

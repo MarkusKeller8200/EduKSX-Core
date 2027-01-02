@@ -1,7 +1,7 @@
 # Musterinformation: Zugang ohne Konto
 
-Stand: 2027-01-01 · Grundlage: Baustein `Access\GuestAccess`, [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) Version 1.74 (R13, E44,
-E70, E71, E103, F145) · Issue #243 · Status der Vorlage: **Im Test**
+Stand: 2027-01-02 · Grundlage: Baustein `Access\GuestAccess`, [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) Version 1.80 (R13, E44,
+E70, E71, E103, F145, F151) · Issue #243 · Status der Vorlage: **Im Test**
 
 **Hinweis für das Organ und die Module (nicht Teil des Textes für die Betroffenen):**
 
@@ -97,9 +97,14 @@ Ihr Zugang besteht aus einem **Link** und einem **Code**. Wer beides hat, kommt 
   Zugangscodes sperren; [Name des Organs] entsperrt ihn oder stellt Ihnen einen neuen Link aus.
 - **Auf Wunsch ohne Brief:** Möchten Sie keinen Brief, stellt [Name des Organs] Ihren Zugang auf Variante A um. Der Zugangscode gilt dann nicht mehr.
   Wer Ihr Postfach lesen kann, kann damit Link und Code sehen.
-- **[Nur für abgebende Lehrpersonen, wenn eingeschaltet] Besonders schützenswerte Angaben:** Bevor Sie solche Angaben erfassen, geben Sie nochmals einen Code ein.
-  Sie erhalten ihn per SMS, am Telefon oder persönlich, nie per E-Mail; er gilt höchstens 15 Minuten. Sie sehen nur, was Sie selbst erfasst haben. Jeder Zugriff
-  steht im Protokoll.
+- **[Nur für abgebende Lehrpersonen, wenn eingeschaltet] Besonders schützenswerte Angaben:** Bevor Sie solche Angaben erfassen, lesen oder drucken, geben Sie
+  nochmals einen Code ein. Sie erhalten ihn per SMS, am Telefon oder persönlich, nie per E-Mail; er gilt höchstens 15 Minuten. Sie sehen, was Sie selbst
+  erfasst haben. Gibt die Schule es frei, sehen Sie auch die Einträge anderer abgebender Lehrpersonen derselben Klasse, und diese sehen Ihre. Jeder
+  Zugriff steht im Protokoll.
+- **[Nur, wenn der Druck freigegeben ist] Rückseite drucken:** Drucken Sie nur an einem Drucker der Schule, lassen Sie das Blatt nicht liegen und behalten
+  Sie keine Kopie oder Datei. Fehldrucke und ersetzte Blätter vernichten Sie sofort. Geben Sie das Blatt nur Erziehungsberechtigten, für die keine
+  Zustellsperre gilt. Unterschrieben geht es persönlich oder verschlossen und als vertraulich bezeichnet an [aufnehmende Schule]. Dort öffnen es nur
+  Schulleitung, schulische Heilpädagogik und Sekretariat.
 
 #### 5. Wenn etwas schiefgeht: Sperre und Ersatz
 
@@ -164,6 +169,7 @@ Zur Prüfung der Aussagen im Mustertext. Quelle: `src/Access/GuestAccess.php`, `
 | Neuer Link, der Zugangscode aus dem Brief bleibt | `replaceLink()` (F145 a) | Im Test (Core #570) |
 | Auf Wunsch ohne Brief | `endAccessCode()` (RO21 c, E103 g) | Im Test (Core #570) |
 | Zusätzlicher Code vor besonders schützenswerten Angaben, höchstens 15 Minuten, nie per E-Mail | `GuestStep`, `GuestEntries` (UT9, F145 e, h) | Im Test (Core #570) |
+| Einträge der Klasse lesen und Rückseite drucken, nur nach Freigabe durch zwei Personen | Rechte `read_class`, `print_class` (UT9, F151); Papier und Blatt: Modul | Im Test (Core #690) |
 | Sperre nach Fehlversuchen, Entsperren durch die Verwaltung | `lock_after`, `lock()`, `unlock()` | Im Test |
 | Sitzung endet nach Untätigkeit (Vorgabe 30 Minuten) und nach höchstens 4 Stunden | `session_idle = 1800`, `session_max = 14400` | Im Test |
 | Sperre, Widerruf und Ablauf wirken auf laufende Sitzungen | `session()` prüft bei jeder Anfrage (R13, E56) | Im Test |
@@ -179,6 +185,7 @@ bleiben im Text offen. Die Folgenabschätzung (O6, Risiko 6) verweist auf diesen
 
 ## Verlauf
 
+- 2027-01-02: Einträge derselben Klasse lesen, Rückseite drucken, Regeln zum Papier (#690).
 - 2027-01-01: Zugangscode mit Prüfzeichen, Zählung der Versuche, Link tauschen, Weg ohne Brief, zusätzlicher Code (#570).
 - 2026-12-21: Variante B an E103 angepasst: Zugangscode nur zusammen mit einem Einmalcode je Anmeldung (#391).
 - 2026-12-18: Lernende ohne Zugang ohne Konto im Baustein umgesetzt (E80, #314).

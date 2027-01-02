@@ -59,6 +59,18 @@ final class AuthorizationRequest
     }
 
     /**
+     * Zweite Anfrage für ein bestehendes Konto (FA9, #686): nur die Scopes für die nachzuführenden Angaben, kein Refresh-Token.
+     *
+     * @param  list<string>  $claims
+     */
+    public static function startProfile(Request $request, Provider $provider, Metadata $metadata, string $redirectUri, array $claims, ?string $organizationId, string $handle): string
+    {
+        $scopes = [...array_diff($provider->scopes, [Provider::OFFLINE_SCOPE]), ...ProfileClaims::scopes($claims)];
+
+        return self::url($request, $provider, $metadata, $redirectUri, $scopes, $organizationId, false, ['profile_refresh' => $handle]);
+    }
+
+    /**
      * @param  array<int, string>  $scopes
      * @param  array<string, mixed>  $purpose  Angaben zum Zweck der Anfrage für den Rücksprung
      */
@@ -91,7 +103,7 @@ final class AuthorizationRequest
     /**
      * Zustand zu `state` holen und sofort entfernen (einmalig). Null, wenn unbekannt oder abgelaufen.
      *
-     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, confirm_for: ?string, chosen: bool}|null
+     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, profile_refresh: ?string, confirm_for: ?string, chosen: bool}|null
      */
     public static function pull(Request $request, #[\SensitiveParameter] string $state): ?array
     {
@@ -115,6 +127,7 @@ final class AuthorizationRequest
             'organization' => is_string($entry['organization'] ?? null) ? $entry['organization'] : null,
             'link_label' => ($entry['link_label'] ?? false) === true,
             'account_offer' => is_string($entry['account_offer'] ?? null) ? $entry['account_offer'] : null,
+            'profile_refresh' => is_string($entry['profile_refresh'] ?? null) ? $entry['profile_refresh'] : null,
             'confirm_for' => is_string($entry['confirm_for'] ?? null) ? $entry['confirm_for'] : null,
             'chosen' => ($entry['chosen'] ?? false) === true,
         ];

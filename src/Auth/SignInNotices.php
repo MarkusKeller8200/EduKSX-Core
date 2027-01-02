@@ -31,6 +31,19 @@ final class SignInNotices
         self::$address = $address;
     }
 
+    /** @var (Closure(string): bool)|null */
+    private static ?Closure $usable = null;
+
+    /**
+     * @internal ob die Adresse des Kontos noch gilt (#686); setzt der Core beim Start
+     *
+     * @param  (Closure(string): bool)|null  $usable
+     */
+    public static function usableUsing(?Closure $usable): void
+    {
+        self::$usable = $usable;
+    }
+
     public static function configured(): bool
     {
         return self::$address !== null;
@@ -56,7 +69,7 @@ final class SignInNotices
         $at = now()->toIso8601String();
         $step = fn () => Alerts::guarded(function () use ($accountId, $kind, $seconds, $minutes, $at): void {
             $address = self::$address === null ? null : (self::$address)($accountId);
-            if (! is_string($address) || filter_var($address, FILTER_VALIDATE_EMAIL) === false || ! AlertCounter::once(strtolower($accountId), 'mail.'.$kind, $seconds)) {
+            if (! is_string($address) || (self::$usable !== null && ! (self::$usable)($accountId)) || filter_var($address, FILTER_VALIDATE_EMAIL) === false || ! AlertCounter::once(strtolower($accountId), 'mail.'.$kind, $seconds)) {
                 return;
             }
             try {

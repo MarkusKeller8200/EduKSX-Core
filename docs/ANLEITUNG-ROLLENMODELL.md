@@ -212,6 +212,8 @@ AccessGates::registerFromRequest();
   und Adresse erst nach der Bestätigung an (GR6, FA8). `accountNotice()` gibt null zurück, wenn die Installation die Organisation nicht führt oder
   sie gesperrt ist; die Texte nennen Zweck, Einsicht, Frist, Auskunft und den Datenschutzhinweis der Schule. In
   `provisionWithProfile()` nur speichern, was GR6 nennt.
+- Ändert die Schule später Name oder Adresse in Ident, fragt Core die Person bei der nächsten Anmeldung (FA9). Dafür setzt das Kontomodell
+  `Federation\RefreshesProfile` um und meldet mit `ProfileRefresh::maintained()`, was im Modul selbst gepflegt wird.
 - Meldet die Prüfung `step_up_required`, gibt `ResolveIdentClaims::stepUp($request)` die Antwort: im Browser zur
   Bestätigung bei Ident, bei API-Aufrufen 423.
 - Pflicht im Modul (Auflage P221-7): den Cache-Store im eigenen Datenschutzdokument nennen; ist es ein Datenbank-Cache,

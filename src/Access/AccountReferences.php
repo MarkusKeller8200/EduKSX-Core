@@ -171,7 +171,7 @@ final class AccountReferences
         }
         if (in_array('role_requests', $tables, true) && self::replaceable('role_requests', 'target_user_id')) {
             $ended += self::match(DB::table('role_requests'), 'target_user_id', $id, $exact)->where('status', 'pending')
-                ->update(['status' => 'expired', 'decided_at' => $now, 'updated_at' => $now]);
+                ->update([...(RoleRequest::keepsReason() ? ['reason' => null] : []), 'status' => 'expired', 'decided_at' => $now, 'updated_at' => $now]);
         }
         foreach (['access_platform_audit_requests', 'access_closed_audit_requests'] as $requests) {
             if (in_array($requests, $tables, true)) {

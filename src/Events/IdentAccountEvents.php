@@ -10,6 +10,7 @@ use EduKSX\Core\Access\IdentClaims;
 use EduKSX\Core\Access\IdentTransitions;
 use EduKSX\Core\Access\LinkManagement;
 use EduKSX\Core\Access\ProcessingRestrictions;
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Federation\AccountLifecycle;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\Federation;
@@ -41,6 +42,9 @@ use Throwable;
  */
 final class IdentAccountEvents
 {
+    /** Name, Adresse oder etwas anderes geändert; nennt weder Werte noch was (KONZEPT-PLATTFORM S4). */
+    public const USER_UPDATED = 'ident.user.updated';
+
     public const USER_DISABLED = 'ident.user.disabled';
 
     public const USER_DELETED = 'ident.user.deleted';
@@ -97,10 +101,23 @@ final class IdentAccountEvents
     /** Listener anhängen (CoreServiceProvider, nur wenn eingeschaltet). */
     public static function listen(): void
     {
+        Event::listen('eduksx:'.self::USER_UPDATED, fn (PlatformEventReceived $e) => self::userUpdated($e));
         Event::listen('eduksx:'.self::USER_DISABLED, fn (PlatformEventReceived $e) => self::userDisabled($e));
         Event::listen('eduksx:'.self::USER_DELETED, fn (PlatformEventReceived $e) => self::userDeleted($e));
         Event::listen('eduksx:'.self::MEMBERSHIP_REMOVED, fn (PlatformEventReceived $e) => self::membershipRemoved($e));
         Event::listen('eduksx:'.self::ORGANIZATION_DELETED, fn (PlatformEventReceived $e) => self::organizationDeleted($e));
+    }
+
+    /** Merkmal «Angaben prüfen» setzen (FA9, #686); ohne {@see ProfileRefresh::enabled()} keine Wirkung. Entsperrt nie. */
+    public static function userUpdated(PlatformEventReceived $event): void
+    {
+        if (! ProfileRefresh::enabled()) {
+            return;
+        }
+        [, $accountId] = self::account($event);
+        if ($accountId !== null) {
+            ProfileRefresh::mark($accountId);
+        }
     }
 
     public static function userDisabled(PlatformEventReceived $event): void

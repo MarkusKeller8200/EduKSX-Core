@@ -218,6 +218,36 @@ final class SecurityRetentionTest extends TestCase
         $this->travelBack();
     }
 
+    /**
+     * PP11 (#683): Einträge ohne Organisation (Plattform) haben je Kategorie dieselbe Frist wie die einer Schule: einen Tag
+     * vorher unberührt, danach leere Hülle.
+     */
+    public function test_eintraege_ohne_organisation_haben_je_kategorie_eine_frist(): void
+    {
+        $steps = ['security' => 'auth.login_failed', 'roles' => 'access.platform.granted', 'approvals' => 'access.delegation.granted',
+            'sensitive' => 'access.audit.exported', 'emergency' => 'access.emergency_started', 'holds' => 'security_log.hold_placed'];
+        $this->assertSame(array_keys(SecurityRetention::DAYS), array_keys($steps), 'neue Kategorie: hier ergänzen');
+
+        foreach ($steps as $category => $action) {
+            $this->assertSame($category, SecurityRetention::category($action));
+            DB::table('security_events')->delete();
+            $target = ['type' => 'probe', 'id' => '0193a1b2-0000-7000-8000-0000000b00'.str_pad((string) array_search($category, array_keys($steps), true), 2, '0', STR_PAD_LEFT)];
+            SecurityLog::step($action, $target, 'ok', null, ['count' => 1], 'Grund', new Actor('user', self::PERSON));
+            SecurityRetention::end($target);
+            SecurityLog::record('debug.enabled', self::ORG);
+            $id = DB::table('security_events')->where('action', $action)->value('id');
+            $left = fn (): int => DB::table('security_events')->where('id', $id)->whereNotNull('reason')->count();
+
+            $this->travel(SecurityRetention::DAYS[$category] - 1)->days();
+            SecurityLog::prune();
+            $this->assertSame(1, $left(), "{$category}: nie früher");
+            $this->travel(2)->days();
+            SecurityLog::prune();
+            $this->assertSame(0, $left(), "{$category}: nach der Frist geleert");
+            $this->travelBack();
+        }
+    }
+
     /** E40: Die Organisation stellt die Fristen ein; eigene Aktionen des Moduls erhalten eine Kategorie. */
     public function test_fristen_und_kategorien_sind_einstellbar(): void
     {

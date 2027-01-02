@@ -179,6 +179,24 @@ final class AccountRankTest extends TestCase
         $this->assertSame(3, AccountRank::of(self::PERSON));
     }
 
+    /** Registry führt das Konto als UUID mit Fremdschlüssel (#696); PostgreSQL kennt lower(uuid) nicht. */
+    public function test_rollenantraege_mit_uuid_spalte(): void
+    {
+        $this->toUuid('role_requests', ['target_user_id']);
+        DB::table('role_requests')->insert(['id' => (string) Str::uuid7(), 'target_user_id' => self::PERSON, 'requested_role' => 'helpdesk', 'previous_role' => 'reader', 'mandate_reference' => 'V-1',
+            'requested_by_id' => 'x', 'status' => 'pending', 'expires_at' => '2027-01-10 00:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertSame(3, AccountRank::of(strtoupper(self::PERSON)));
+        $this->assertSame(1, AccountRank::of('konto-17'), 'eine Kennung ohne UUID bricht nicht ab');
+    }
+
+    /** @param  list<string>  $columns  Spalten, die ein Modul als UUID angelegt hat; SQLite kennt den Typ nicht */
+    private function toUuid(string $table, array $columns): void
+    {
+        foreach (DB::connection()->getDriverName() === 'pgsql' ? $columns : [] as $column) {
+            DB::statement("alter table {$table} alter column {$column} type uuid using {$column}::uuid");
+        }
+    }
+
     /** ZF8: Rechte aus Ident stehen nur im Token; darum gilt für verknüpfte Konten Rang 3, auch 7 Tage nach dem Lösen. */
     public function test_konto_aus_ident(): void
     {

@@ -8,7 +8,6 @@ use EduKSX\Core\Auth\Passkeys;
 use EduKSX\Core\Auth\StepUp;
 use EduKSX\Core\Federation\AuthMode;
 use EduKSX\Core\Federation\LinkPolicy;
-use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Security\SecurityLog;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Query\Builder;
@@ -16,7 +15,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use stdClass;
@@ -50,23 +48,13 @@ final class StudentPasskeys
 
     public const SESSION = 'eduksx.student_passkey';
 
-    public const MINUTES = 15;
+    public const MINUTES = DeviceRequests::MINUTES;
 
     /** Bestätigte Rücksetzungen je Lehrperson und Tag (PL9). */
     public const RESETS_PER_DAY = 10;
 
     /** Bestätigte erste Einrichtungen je Lehrperson und Tag: reicht für mehrere Klassen (PL10). */
     public const FIRST_PER_DAY = 100;
-
-    /** Falsche Kennzahlen, bis die offenen Anfragen des Kontos verfallen. */
-    private const ATTEMPTS = 3;
-
-    /** Offene Anfragen je Konto: Eine fremde Anfrage verdrängt die eigene nicht gleich. */
-    private const OPEN = 10;
-
-    private const PER_HOUR = 30;
-
-    private const PER_HOUR_AND_ADDRESS = 8;   // kleiner als OPEN: Eine fremde Adresse allein verdrängt nichts
 
     private const RETENTION_DAYS = 365;
 
@@ -209,13 +197,8 @@ final class StudentPasskeys
         } elseif ($kind === 'first') {
             $kind = null;   // in der Frist nur mit Passwort; dieselbe Antwort wie ohne Konto
         }
-        $number = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $token = Str::random(64);
-        $until = CarbonImmutable::now()->addMinutes(self::MINUTES);
-        $id = $account !== null && $kind !== null && $this->belowLimit($account, $request->ip()) ? $this->open($account, $kind, $number, $token, $until) : null;
-        $request->session()->put(self::SESSION, ['id' => $id, 'token' => $token, 'number' => $number, 'until' => $until->getTimestamp()]);
 
-        return $number;
+        return self::device()->present($request, $kind !== null ? $account : null, $kind !== null ? ['kind' => $kind] : []);
     }
 
     /**
@@ -226,35 +209,14 @@ final class StudentPasskeys
      */
     public function status(Request $request): ?array
     {
-        $held = self::held($request);
-        if ($held === null) {
-            return null;
-        }
-        $status = 'waiting';
-        if ($held['until'] <= now()->getTimestamp()) {
-            $status = 'expired';
-        } elseif ($held['id'] !== null) {
-            $row = self::own($held);
-            $status = $row !== null && $row->confirmed_at !== null ? 'confirmed' : 'waiting';
-        }
-
-        return ['status' => $status, 'number' => $held['number']];
+        return self::device()->status($request);
     }
 
     /** Bestätigte Anfrage dieser Sitzung einlösen; danach richtet {@see PasskeySetup} den Passkey ein. */
     public function start(Request $request): void
     {
-        $held = self::held($request);
-        $account = $held === null ? null : DB::transaction(function () use ($held): ?PasskeyAccount {
-            $row = self::own($held, lock: true);
-            if ($row === null || $row->confirmed_at === null) {
-                return null;
-            }
-            DB::table(self::REQUESTS)->where('id', $row->id)->delete();
-
-            return $this->accounts->passkeyAccount((string) $row->account_id);
-        });
-        $request->session()->forget(self::SESSION);
+        $row = self::device()->redeem($request);
+        $account = $row !== null ? $this->accounts->passkeyAccount((string) $row->account_id) : null;
         if ($account === null) {
             PasskeyRequirement::deny('passkey', 'Die Anfrage ist abgelaufen oder noch nicht bestätigt. Bitte neu beginnen.');
         }
@@ -271,14 +233,14 @@ final class StudentPasskeys
         [$actor, $accounts] = $this->actor($request, AccountRights::STUDENT_PASSKEY_CONFIRM, critical: false);
         $taught = $accounts->taughtGroups($actor);
         $waiting = [];
-        foreach ($this->within($accounts->organizationId($actor))->whereNull('confirmed_at')->where('expires_at', '>', now())->orderByDesc('created_at')->get() as $row) {
+        foreach (self::device()->waiting($accounts->organizationId($actor)) as $row) {
             $id = (string) $row->account_id;
-            if (! isset($waiting[$id]) && array_intersect($taught, $accounts->studentGroups($id)) !== []) {
-                $waiting[$id] = ['account_id' => $id, 'kind' => $row->kind === 'first' ? 'first' : 'reset', 'requested_at' => CarbonImmutable::parse((string) $row->created_at)];
+            if (array_intersect($taught, $accounts->studentGroups($id)) !== []) {
+                $waiting[] = ['account_id' => $id, 'kind' => $row->kind === 'first' ? 'first' : 'reset', 'requested_at' => CarbonImmutable::parse((string) $row->created_at)];
             }
         }
 
-        return array_values($waiting);
+        return $waiting;
     }
 
     /**
@@ -297,12 +259,8 @@ final class StudentPasskeys
             PasskeyRequirement::deny('account', 'Dieses Konto können Sie nicht bestätigen.');
         }
         $done = PasskeyRequirement::exclusive($teacher, fn (): bool => DB::transaction(function () use ($accounts, $actor, $teacher, $account, $number): bool {
-            $open = DB::table(self::REQUESTS)->whereRaw('lower(account_id) = ?', [strtolower($account->id)])->whereNull('confirmed_at')->where('expires_at', '>', now())->lockForUpdate()->get();
-            $row = $open->first(fn (stdClass $row): bool => hash_equals((string) $row->number_hash, self::numberHash((string) $row->id, trim($number))));
-            if (! $row instanceof stdClass) {
-                $ids = $open->pluck('id')->all();
-                DB::table(self::REQUESTS)->whereIn('id', $ids)->increment('attempts');
-                DB::table(self::REQUESTS)->whereIn('id', $ids)->where('attempts', '>=', self::ATTEMPTS)->delete();
+            $row = self::device()->confirm($account->id, $number);
+            if ($row === null) {
                 PasskeyRequirement::log('passkey.student_refused', $actor, $account->id, $account->organizationId, ['cause' => 'number'], 'denied');
 
                 return false;
@@ -312,8 +270,6 @@ final class StudentPasskeys
             if ($today >= ($kind === 'first' ? self::FIRST_PER_DAY : self::RESETS_PER_DAY)) {
                 PasskeyRequirement::deny('account', 'Die Zahl der Bestätigungen für heute ist erreicht. Bitte an die Verwaltung wenden.');
             }
-            DB::table(self::REQUESTS)->where('id', $row->id)->update(['confirmed_at' => now()]);
-            DB::table(self::REQUESTS)->whereIn('id', $open->pluck('id')->all())->where('id', '<>', $row->id)->delete();
             if ($kind === 'reset') {
                 Passkeys::forgetAccount($account->id);
                 $accounts->forgetPassword($account->id);
@@ -378,7 +334,7 @@ final class StudentPasskeys
         if (! $this->accounts instanceof StudentPasskeyAccounts || ! self::installed()) {
             return $result;
         }
-        DB::table(self::REQUESTS)->where('expires_at', '<=', now())->delete();
+        self::device()->prune();
         $result['reports'] = $this->report($this->accounts);
         if (DB::table(self::CHANGES)->where('stage', 'on')->exists() && Schema::hasTable(Passkeys::TABLE)) {
             foreach ($this->accounts->passkeyAccounts() as $account) {
@@ -462,42 +418,6 @@ final class StudentPasskeys
         return $known || self::due($account, $since)->isPast() ? 'reset' : 'first';
     }
 
-    private function open(PasskeyAccount $account, string $kind, string $number, #[\SensitiveParameter] string $token, CarbonImmutable $until): string
-    {
-        return DB::transaction(function () use ($account, $kind, $number, $token, $until): string {
-            $rows = DB::table(self::REQUESTS)->whereRaw('lower(account_id) = ?', [strtolower($account->id)]);
-            $keep = (clone $rows)->where('expires_at', '>', now())->orderByDesc('created_at')->orderByDesc('id')->limit(self::OPEN - 1)->pluck('id')->all();
-            $rows->whereNotIn('id', $keep)->delete();
-            $id = (string) Str::uuid7();
-            DB::table(self::REQUESTS)->insert(['id' => $id, 'organization_id' => $account->organizationId, 'account_id' => $account->id, 'kind' => $kind, 'number_hash' => self::numberHash($id, $number),
-                'token_hash' => hash('sha256', $token), 'attempts' => 0, 'expires_at' => $until, 'created_at' => now()]);
-
-            return $id;
-        });
-    }
-
-    /**
-     * Je Konto und je Konto und Adresse: Jemand von ausserhalb kann das Zurücksetzen in der Schule nicht verbrauchen. Ist die Grenze erreicht,
-     * steht das einmal je Stunde im Sicherheitsprotokoll; die Antwort bleibt gleich.
-     */
-    private function belowLimit(PasskeyAccount $account, ?string $address): bool
-    {
-        $id = strtolower($account->id);
-        $all = 'eduksx-student-passkey:'.PseudonymousKey::of('eduksx-student-passkey', $id);
-        $here = 'eduksx-student-passkey-ip:'.PseudonymousKey::of('eduksx-student-passkey', $id.'|'.$address);
-        if (! RateLimiter::tooManyAttempts($all, self::PER_HOUR) && ! RateLimiter::tooManyAttempts($here, self::PER_HOUR_AND_ADDRESS)) {
-            RateLimiter::hit($all, 3600);
-            RateLimiter::hit($here, 3600);
-
-            return true;
-        }
-        if (RateLimiter::hit($all.':noted', 3600) === 1) {
-            PasskeyRequirement::log('passkey.student_refused', null, $account->id, $account->organizationId, ['cause' => 'limit'], 'denied');
-        }
-
-        return false;
-    }
-
     /** Immer, nicht erst bei Häufung; ohne Namen und Konto, sie stehen im Sicherheitsprotokoll (PL9). */
     private function report(StudentPasskeyAccounts $accounts): int
     {
@@ -546,9 +466,19 @@ final class StudentPasskeys
     /** @return array{0: Authenticatable, 1: StudentPasskeyAccounts} */
     private function actor(Request $request, string $right, bool $critical): array
     {
+        return self::person($this->accounts, self::installed() && PasskeyRequirement::installed(), $request, $right, $critical);
+    }
+
+    /**
+     * @internal auch für {@see StudentPasswords}
+     *
+     * @return array{0: Authenticatable, 1: StudentPasskeyAccounts}
+     */
+    public static function person(PasskeyAccounts $accounts, bool $installed, Request $request, string $right, bool $critical): array
+    {
         $actor = $request->user();
-        if (! $this->accounts instanceof StudentPasskeyAccounts || ! self::installed() || ! PasskeyRequirement::installed()
-            || ! $actor instanceof Authenticatable || ! Gate::forUser($actor)->allows($right) || ! $this->accounts->isActive($actor)) {
+        if (! $accounts instanceof StudentPasskeyAccounts || ! $installed
+            || ! $actor instanceof Authenticatable || ! Gate::forUser($actor)->allows($right) || ! $accounts->isActive($actor)) {
             PasskeyRequirement::deny('account', 'Für diesen Schritt fehlt das Recht.');
         }
         if ($critical && ! StepUp::isFresh($request)) {
@@ -558,7 +488,7 @@ final class StudentPasskeys
             PasskeyRequirement::deny('account', 'Dieser Schritt lässt sich nicht protokollieren und ist darum gesperrt.');
         }
 
-        return [$actor, $this->accounts];
+        return [$actor, $accounts];
     }
 
     private function assertGroup(StudentPasskeyAccounts $accounts, ?string $organizationId, ?string $groupId): void
@@ -566,11 +496,6 @@ final class StudentPasskeys
         if ($groupId !== null && ($groupId === '' || strlen($groupId) > 64 || ! $accounts->hasGroup($organizationId, $groupId))) {
             PasskeyRequirement::deny('group', 'Diese Gruppe gibt es in Ihrer Organisation nicht.');
         }
-    }
-
-    private function within(?string $organizationId): Builder
-    {
-        return self::scope(DB::table(self::REQUESTS), $organizationId);
     }
 
     private static function scope(Builder $query, ?string $organizationId): Builder
@@ -589,31 +514,13 @@ final class StudentPasskeys
         return array_values($latest);
     }
 
-    /** Die Kennzahl ist kurz: ohne den Schlüssel der Anwendung liesse sie sich aus dem Hash erraten. */
-    private static function numberHash(string $id, string $number): string
+    private static function device(): DeviceRequests
     {
-        return hash('sha256', PseudonymousKey::of('eduksx-student-passkey-number', $id.'|'.$number));
+        return new DeviceRequests(self::REQUESTS, self::SESSION, 'eduksx-student-passkey', 'passkey.student_refused');
     }
 
-    /** @return array{id: string|null, token: string, number: string, until: int}|null */
-    private static function held(Request $request): ?array
-    {
-        $held = $request->hasSession() ? $request->session()->get(self::SESSION) : null;
-
-        return is_array($held) && is_string($held['token'] ?? null) && is_string($held['number'] ?? null)
-            ? ['id' => is_string($held['id'] ?? null) ? $held['id'] : null, 'token' => $held['token'], 'number' => $held['number'], 'until' => (int) ($held['until'] ?? 0)] : null;
-    }
-
-    /** @param  array{id: string|null, token: string, number: string, until: int}  $held */
-    private static function own(array $held, bool $lock = false): ?stdClass
-    {
-        $row = $held['id'] === null ? null : DB::table(self::REQUESTS)->where('id', $held['id'])->where('token_hash', hash('sha256', $held['token']))->where('expires_at', '>', now())
-            ->when($lock, fn (Builder $query) => $query->lockForUpdate())->first();
-
-        return $row instanceof stdClass ? $row : null;
-    }
-
-    private static function address(?string $address): ?string
+    /** @internal */
+    public static function address(?string $address): ?string
     {
         return $address !== null && filter_var($address, FILTER_VALIDATE_EMAIL) !== false ? $address : null;
     }

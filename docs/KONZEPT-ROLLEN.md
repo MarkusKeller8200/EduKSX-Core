@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-02 (Version 1.78, für Version 0.22.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-02 (Version 1.80; 1.78 ist für Version 0.22.0 gebaut; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2068,7 +2068,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F145 e | **Zusätzlicher Code in der Sitzung** vor heiklen Schritten: höchstens 15 Minuten, nur in dieser Sitzung. Als zweiter Kanal gilt nie E-Mail und nie der Kanal des Links; SMS und Telefon zählen als derselbe | Im Test (Core #570) |
 | F145 f | **Prüfzeichen:** Der Zugangscode hat 13 Zeichen, das letzte ist ein Prüfzeichen. Ein Tippfehler zählt nicht als Fehlversuch. Codes mit 12 Zeichen aus früheren Versionen gelten nicht mehr | Im Test (Core #570) |
 | F145 g | **Handelnde Person:** Jede Verwaltungshandlung nennt im Protokoll, wer sie ausgelöst hat | Im Test (Core #570) |
-| F145 h | **Ausnahme für abgebende Lehrpersonen (UT9):** ab Werk aus. Zwei Personen mit dem Recht nach E127 in dieser Klasse schalten gekennzeichnete Rechte je Zugang ein, jede Lehrperson einzeln ablehnbar; unbestätigte Anträge verfallen nach 14 Tagen. Der Core verlangt die Rolle `transition.teacher`, die eigene Klasse, genau ein Kind je Anfrage und den Code nach F145 e. Die Rechte heissen `create` oder enden auf `_own`; ob ein Eintrag von der Lehrperson stammt, prüft das Modul, weil der Core es nicht weiss. Ändert sich das Recht im Manifest, braucht es eine neue Freigabe | Im Test (Core #570); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
+| F145 h | **Ausnahme für abgebende Lehrpersonen (UT9):** ab Werk aus. Zwei Personen mit dem Recht nach E127 in dieser Klasse schalten gekennzeichnete Rechte je Zugang ein, jede Lehrperson einzeln ablehnbar; unbestätigte Anträge verfallen nach 14 Tagen. Der Core verlangt die Rolle `transition.teacher`, die eigene Klasse, genau ein Kind je Anfrage und den Code nach F145 e. Die Rechte heissen `create` oder enden auf `_own`; ob ein Eintrag von der Lehrperson stammt, prüft das Modul, weil der Core es nicht weiss. Nachtrag: lesen und drucken innerhalb der Klasse siehe F151. Ändert sich das Recht im Manifest, braucht es eine neue Freigabe | Im Test (Core #570); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
 
 ## Entscheide 1.75
 
@@ -2095,7 +2095,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F147 b | **Andere Personen:** ersetzt; Kennungen einzelner Kinder in Zuweisungen nie mit Wert. Sperren zum Schutz anderer hinterlassen in der Auskunft und in ihrem Protokolleintrag keine Spur (DB-Standard B2b AS2 bis AS4) | Im Test (Core #658) |
 | F147 c | **Zwei Fassungen:** Die Administration sieht nur ihre Organisation, nicht den Anbieter einer Verknüpfung, nicht die Anmeldeumgebungen. Niemand erstellt als Administration eine Auskunft über sich selbst | Im Test (Core #658) |
 | F147 d | **Nachweis:** Jede Ausgabe und jeder abgewiesene Versuch stehen im Sicherheitsprotokoll, 5 Jahre, ohne Inhalt | Im Test (Core #658) |
-| F147 e | **Papierkorb:** 30 Tage, einstellbar nur in der Umgebung. Sehen und wiederherstellen verlangen dasselbe Recht; bei eingeschränkter Bearbeitung nur sehen | Im Test (Core #657) |
+| F147 e | **Papierkorb:** 30 Tage, einstellbar nur in der Umgebung. Sehen verlangt das Recht der Art, Wiederherstellen dazu ein eigenes der Administration (neu mit F150 f); bei eingeschränkter Bearbeitung nur sehen | Im Test (Core #657) |
 | F147 f | **Inhaltsregeln:** ab Werk nur melden, keine Meldeadresse (Entscheid Markus 01.01.2027, Kachel «Nein, Module entfernen ihre Adresse»); Trusted Types dabei (Kachel «Jetzt, ab Werk nur melden») | Im Test (Core #659) |
 
 ## Entscheide 1.77
@@ -2118,6 +2118,32 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F149 b | **Export des Plattformprotokolls** (PP11, ändert F96 d): Der Core legt die Datei nirgends ab und nennt das Datum, bis zu dem sie gelöscht sein muss, 7 Tage nach API-Standard C9. Jede Kategorie ohne Organisation hat eine Frist, ein Test hält das fest | Im Test (Core #683) |
 | F149 c | **Wiederholte Anfragen:** ganze Antwort verschlüsselt, 24 Stunden (Entscheid Markus 02.01.2027, Kachel «Ganze Antwort, verschlüsselt»). Ausgenommen sind Antworten mit besonders schützenswertem Scope und solche, die das Modul ausnimmt: Dort bleibt nur, dass die Anfrage ausgeführt ist | Im Test (Core #655) |
 | F149 d | **KI-Assistenten:** ab Werk aus, nur lesend. Personendaten nur mit Scope, je Werkzeug freigegeben und mit Eintrag im Protokoll; besonders schützenswerte Daten nie. Die Anmeldung von Personen und schreibende Werkzeuge brauchen je einen eigenen Entscheid (API-Standard D5) | Im Test (Core #651) |
+
+## Entscheide 1.79
+
+**Folge-Issues aus EduKSX-Architektur 0.12.0.** Auftrag von Markus vom 02.01.2027, alle Issues ohne Dritte freizugeben und umzusetzen (Core #676, #677, #679 bis #681, #686; #678, #682 und #683 siehe 1.78). Die Regeln der Administrationsseiten sind dort per Kachel beschlossen (KONZEPT-ADMINSEITEN §4.3). Eine unabhängige Datenschutzprüfung hat #677, #679 bis #681 und #686 am 02.01.2027 gelesen: nichts Blockierendes, sieben Auflagen, alle umgesetzt.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E131 | Neue Rechte für Lernende: `accounts.student_password_switch` und `accounts.student_password_confirm`. Jede Administrationsseite hat ihr eigenes Recht, Schritte teils ein zweites (`manage_ability`); zwei Seiten teilen sich keines | Im Test (Core #677, #679 bis #681) |
+| F150 a | **Rollenanträge** (ändert F149 a): Auch entschiedene sind nach 30 Tagen gelöscht, mehr gilt nie. Der Grund kommt aus einer festen Auswahl und entfällt mit dem Entscheid | Im Test (Core #679) |
+| F150 b | **Laufende Organisation:** Die Seiten zeigen nur die Organisation der Anfrage. Nennt das Modul für das Konto eine andere, antworten sie mit 403 | Im Test (Core #679) |
+| F150 c | **Keine Eingaben in der Sitzung:** Nach einem Fehler gehen nur die Meldungen zurück, nie die Eingaben | Im Test (Core #679 bis #681) |
+| F150 d | **Auskunft:** Identität geprüft, zweite Person bei besonders schützenswerten oder zurückgehaltenen Angaben und ab Rang 2, auch wenn sie erst nach dem Gesuch dazukommen. Die Datei entsteht nur in der Antwort. Der Entscheid über die Herausgabe steht im Protokoll. Ohne gültiges Datum der Folgenabschätzung gesperrt, auch in der API | Im Test (Core #681) |
+| F150 e | **Vertretung:** Gesuche einer Vertretung weist die Seite ab, weil der Core Sperren gegenüber der Vertretung nicht kennt (DB-Standard B2b AS5). Sie laufen ausserhalb | Im Test (Core #681) |
+| F150 f | **Papierkorb** (ändert F147 e): Wiederherstellen verlangt `eduksx.trash.restore_ability`, allein in einer eigenen Rolle, die keine Vorlage vergibt. Seite und API prüfen dasselbe | Im Test (Core #681) |
+| F150 g | **Kleine Zahlen:** Die Löschvorschau zeigt 1 bis 4 als «< 5» und das älteste Datum nur als Monat und Jahr ab 5 Personen | Im Test (Core #681) |
+| F150 h | **Nur die neuste Freigabe gilt:** Eine Freigabe an einem Gerät hebt ältere desselben Kontos auf. Ohne Funktionsadresse der Schule gibt es keine | Im Test (Core #677) |
+| F150 i | **Adresse aus Ident:** Nur eine angeforderte Adresse kann als entzogen gelten. An eine entzogene gehen keine Meldungen zu Passkeys und Anmeldung | Im Test (Core #686) |
+
+## Entscheide 1.80
+
+**Rückseite ohne Konto lesen und drucken.** Freigabe von Markus vom 02.01.2027 per Kachel «Ja, freigeben» (Core #690). Grundlage ist KONZEPT-IDENT UT9 mit dem Nachtrag vom 02.01.2027.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E132 | Keine neuen Rechte im Core. Die Rechte `<ressource>.read_class` und `<ressource>.print_class` legt das Modul im Manifest an | Im Test (Core #690) |
+| F151 | **Sicht und Druck innerhalb der Klasse** (ändert F145 h): Ein gekennzeichnetes Recht darf neu auch `read_class` und `print_class` heissen; ändern lässt sich weiterhin nur selbst Erfasstes. Alle Bedingungen von F145 h gelten, auch ein Kind je Anfrage und je Abruf ein Eintrag im Protokoll. Eine bestehende Freigabe wächst nicht mit, die Schule beendet sie und beantragt alle Rechte zusammen neu. Ob Sicht und Blatt nur Angaben der abgebenden Lehrpersonen und keine gesperrten enthalten (SV1) und wie das Blatt entsteht (UT9 i bis l), prüft das Modul, weil der Core es nicht weiss. Das Modul legt `print_class` erst an, wenn es UT9 d, g und j umgesetzt hat | Im Test (Core #690); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
 
 ## Ausblick
 
