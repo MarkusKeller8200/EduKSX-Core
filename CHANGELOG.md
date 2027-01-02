@@ -6,6 +6,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+## [0.22.0] – 2027-01-02
+
 ### Hinzugefügt
 - **Wiederholte API-Anfragen (#655):** Mit der Middleware `eduksx.idempotency` läuft eine Anfrage mit der Kopfzeile `Idempotency-Key` höchstens einmal; die Wiederholung erhält 24 Stunden lang
   dieselbe Antwort. Der Core bewahrt sie verschlüsselt auf. Antworten mit besonders schützenswertem Scope nie, andere auf Wunsch nicht (`IdempotencyKeys::withoutAnswer()`).
