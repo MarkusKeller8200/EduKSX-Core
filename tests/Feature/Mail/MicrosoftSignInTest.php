@@ -4,6 +4,7 @@ namespace EduKSX\Core\Tests\Feature\Mail;
 
 use EduKSX\Core\Mail\MailConnection;
 use EduKSX\Core\Mail\MailConnections;
+use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Mail\MicrosoftSignIn;
 use EduKSX\Core\Mail\MicrosoftSignInExpired;
 use EduKSX\Core\Mail\MicrosoftSignInResult;
@@ -39,7 +40,7 @@ final class MicrosoftSignInTest extends TestCase
 
     protected function defineDatabaseMigrations(): void
     {
-        foreach (['history', 'mail-connections', 'security'] as $folder) {
+        foreach (['history', 'mail', 'mail-connections', 'security'] as $folder) {
             $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/'.$folder);
         }
     }
@@ -53,6 +54,13 @@ final class MicrosoftSignInTest extends TestCase
         $app['config']->set('eduksx.mail.middleware', ['web']);
         $app['config']->set('eduksx.mail.microsoft_app', ['client_id' => self::APP, 'client_secret' => 'betrieb-geheim']);
         $app['config']->set('eduksx.mail.microsoft_return_path', '/admin/mail');
+    }
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        MailLog::flush();   // merkt sich über Tests hinweg, ob es die Tabelle gibt
+        app()->forgetInstance('eduksx.mail.applied');
     }
 
     /** @param  array<string, mixed>  $overrides */
