@@ -9,8 +9,10 @@ use EduKSX\Core\Access\DormantAssignments;
 use EduKSX\Core\Access\ManifestReleases;
 use EduKSX\Core\Access\PlatformAssignments;
 use EduKSX\Core\Access\PlatformCutover;
+use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Access\RoleMappings;
 use EduKSX\Core\Access\RoleProposals;
+use EduKSX\Core\Federation\IdentAccounts;
 use EduKSX\Core\Security\SecurityLog;
 use EduKSX\Core\Service\ServicePlatformRoles;
 use Illuminate\Console\Command;
@@ -70,7 +72,8 @@ final class AssignmentReviewCommand extends Command
             return self::FAILURE;
         }
         $result = AssignmentReview::run();
-        $supplements = Assignments::endUnsupported(null, null, 'system');
+        // nach einer fehlerhaften Einstellung oder dem Zurückspielen gilt vorübergehend nichts: dann nichts endgültig beenden (#474)
+        $supplements = IdentAccounts::misconfigured() || RestRegister::paused() ? 0 : Assignments::endUnsupported(null, null, 'system');
         if ($supplements > 0) {
             $this->line("Zusatzrollen ohne Grundzuweisung beendet: {$supplements}.");
         }

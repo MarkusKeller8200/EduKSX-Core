@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (127): Zusatzrolle «Prüfung der eigenen Lieferung» (#698). Rollenkonzept 1.81 (E133, F152), Katalog mit 102 Einträgen. Keine Migration. Durch automatische Tests belegt, in keinem Modul
+> ausprobiert; EduKSX-Registry #1031 wartet darauf. Mit echten Daten erst nach der Beurteilung der Fachperson (O68). Pull Request 689 (Stand 125 und 126) ist gemergt und kommt mit 0.22.0.
+>
 > Stand 02.01.2027 (126): Rückseite ohne Konto innerhalb der Klasse lesen und drucken (#690), Kontoverwaltung unter PostgreSQL mit UUID (#696). Rollenkonzept 1.80 (E132, F151). Keine Migration, kein Bruch. Durch automatische Tests belegt,
 > in keinem Modul ausprobiert; EduKSX-Registry #1044 wartet darauf. Mit echten Daten erst nach der Beurteilung der Fachperson (O55, O67).
 >

@@ -435,7 +435,8 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 
 | Baustein | Inhalt | Status |
 | --- | --- | --- |
-| `Access\RoleCatalog` | Katalog der Funktionsrollen: 101 Einträge, 84 zuweisbar, Elternkette, Bereich, «Grundlage Pflicht» (E49); Schlüsselprüfung S1–S10, eigene Rollen `org.<bereich>.<rolle>`. Als Daten: `RoleCatalog::export()` und `resources/access/function-roles.json` | Im Test |
+| `Access\RoleCatalog` | Katalog der Funktionsrollen: 102 Einträge, 85 zuweisbar, Elternkette, Bereich, «Grundlage Pflicht» (E49); Schlüsselprüfung S1–S10, eigene Rollen `org.<bereich>.<rolle>`. Als Daten: `RoleCatalog::export()` und `resources/access/function-roles.json` | Im Test |
+| `Access\SupplementaryRoles` | Zusatzrollen neben einer Grundrolle (E133): «Prüfung der eigenen Lieferung», Antrag mit `Assignments::requestSupplement()`. Anleitung in [ANLEITUNG-ROLLENMODELL.md](docs/ANLEITUNG-ROLLENMODELL.md) | Im Test |
 | `Access\ScopeTypes` | 15 Typen der Geltungsbereiche mit «enthält» (E34), je Schuljahr (E35), nie im Token (E45) | Im Test |
 | `Access\AccessManifest` | Prüft das Manifest nach Schema 2 (`problems()`), Version als Fingerabdruck (`fingerprint()`) | Im Test |
 | `Access\RoleClaim`, `Access\ClaimEntry` | Liest den Claim `eduksx_roles` nach `spec/v2/oidc-claims` und weist im Zweifel ab (`InvalidRoleClaim`): Form, Empfänger, Zeit, höchstens 5 Minuten Laufzeit (R18), Zielorganisation (R22), nur das eigene Modul (E22), `pupil`/`relation` nie im Token (E45), nur als Verweis (`scopesByReference`, #561), Quellrolle (R20). Signatur und Aussteller prüft vorher der OIDC-Baustein (#162) | Im Test |

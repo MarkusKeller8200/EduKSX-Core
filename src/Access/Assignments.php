@@ -688,7 +688,7 @@ final class Assignments
             return;
         }
         $organizationId = strtolower($assignment->organizationId);
-        if (! SupplementaryRoles::supported($assignment, self::effective($organizationId, $assignment->subject), $assignment->validUntil)) {
+        if (! SupplementaryRoles::supported($assignment, self::held($organizationId, $assignment->subject), $assignment->validUntil)) {
             throw new AssignmentRefused(['Diese Zusatzrolle gibt es nur neben einer wirksamen Zuweisung der Grundrolle mit gleichem Geltungsbereich, die mindestens so lange läuft (E133).'], StepReason::Combination);
         }
         if (! SupplementaryRoles::hasSecondFactor($organizationId, $assignment->subject)) {
@@ -698,7 +698,7 @@ final class Assignments
 
     /**
      * Zusatzrollen beenden, deren Grundzuweisung nicht mehr gilt: wirksame und gesperrte werden entzogen, offene Anträge
-     * abgelehnt (E133). Ruhende bleiben; sie kommen ohnehin nur als neuer Antrag zurück.
+     * abgelehnt (E133). Trägt nur noch eine Grundzuweisung mit früherem Ende, endet die Zusatzrolle mit ihr. Ruhende bleiben; sie kommen ohnehin nur als neuer Antrag zurück.
      *
      * @internal nach jedem Schritt an einer Grundrolle, bei Sperren ({@see AccessLocks}) und täglich mit `eduksx:zuweisungen-pruefen`
      *
@@ -717,7 +717,17 @@ final class Assignments
             foreach ($rows as $row) {
                 $assignment = self::assignment($row);
                 $organization = (string) $row->organization_id;
-                if (($assignment->validUntil !== null && $assignment->validUntil <= $now) || SupplementaryRoles::supported($assignment, self::effective($organization, $assignment->subject))) {
+                $until = SupplementaryRoles::carriedUntil($assignment, self::held($organization, $assignment->subject));
+                if ($assignment->validUntil !== null && $assignment->validUntil <= $now) {
+                    continue;
+                }
+                if ($until !== null) {
+                    if ($assignment->validUntil === null || $until < $assignment->validUntil) {
+                        // trägt nur noch eine kürzere Grundzuweisung, endet sie mit dieser: Nach einer Lücke lebt nichts auf
+                        DB::table(self::TABLE)->where('id', $row->id)->update(['valid_until' => self::store($until), 'updated_at' => $now, 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1]);
+                        self::log('access.supplement.shortened', $organization, (string) $row->id, $by);
+                    }
+
                     continue;
                 }
                 $open = $row->state === self::REQUESTED;
@@ -729,7 +739,7 @@ final class Assignments
                         : ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => $now]),
                     'updated_at' => $now, 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1,
                 ]);
-                self::log($open ? 'access.assignment.rejected' : 'access.assignment.revoked', $organization, (string) $row->id, $by);
+                self::log('access.supplement.ended', $organization, (string) $row->id, $by);   // eigener Eintrag: Folge der Grundrolle, kein bewusster Entzug
                 $ended++;
             }
 
@@ -944,7 +954,8 @@ final class Assignments
                 $row->state === self::SUSPENDED, AccessState::isBlocked($organizationId, AccessState::ASSIGNMENT, (string) $row->id, AccessState::LOCAL) => 'assignment_locked',
                 $accountLocked => 'account_locked',
                 $assignment->functionRole !== null && AccessLocks::roleBlocked($organizationId, $assignment->functionRole) => 'role_locked',
-                ! self::sourceEffective($assignment, $now) => 'source_not_effective',
+                ! self::sourceEffective($assignment, $now),
+                SupplementaryRoles::is($assignment->functionRole) && ! SupplementaryRoles::supported($assignment, self::held($organizationId, $assignment->subject, $now)) => 'source_not_effective',
                 default => 'effective',
             };
             $ended = $status === 'revoked' ? ($row->ended_at !== null ? self::read((string) $row->ended_at) : null) : ($status === 'expired' ? $assignment->validUntil : null);
@@ -1695,6 +1706,17 @@ final class Assignments
     public static function own(string $organizationId, string $by): array
     {
         return AccessSession::actsLocally($by) ? self::effective($organizationId, $by) : [];
+    }
+
+    /**
+     * Wirksame Zuweisungen des Kontos, das eine Zusatzrolle trägt oder erhalten soll (E133). Nie für die handelnde Person: Was
+     * sie darf, sagen {@see own()} und {@see authority()}.
+     *
+     * @return array<string, Assignment>
+     */
+    private static function held(string $organizationId, string $subject, ?DateTimeImmutable $at = null): array
+    {
+        return self::effective($organizationId, $subject, $at);
     }
 
     /**

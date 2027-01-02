@@ -13,6 +13,7 @@ use EduKSX\Core\Access\AccessRequest;
 use EduKSX\Core\Access\Assignment;
 use EduKSX\Core\Access\AssignmentRefused;
 use EduKSX\Core\Access\Assignments;
+use EduKSX\Core\Access\ClaimEntry;
 use EduKSX\Core\Access\CustomRole;
 use EduKSX\Core\Access\GuestAccess;
 use EduKSX\Core\Access\InvalidRoleClaim;
@@ -22,6 +23,9 @@ use EduKSX\Core\Access\RoleClaim;
 use EduKSX\Core\Access\RoleMapping;
 use EduKSX\Core\Access\StepReason;
 use EduKSX\Core\Access\SupplementaryRoles;
+use EduKSX\Core\Accounts\ManagedAccount;
+use EduKSX\Core\Accounts\ManagedAccounts;
+use EduKSX\Core\CoreServiceProvider;
 use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -218,6 +222,7 @@ final class SupplementaryRolesTest extends TestCase
         $active = self::granted($base);
         Assignments::suspend($base, 'konto-1');
         $this->assertSame(Assignments::REVOKED, Assignments::state($active));
+        $this->assertDatabaseHas('security_events', ['action' => 'access.supplement.ended', 'target_id' => $active]);
         $this->assertFalse(self::allowed());
         Assignments::resume($base, 'konto-2');
         $this->assertFalse(self::allowed());
@@ -264,10 +269,9 @@ final class SupplementaryRolesTest extends TestCase
         Assignments::revoke($base, 'konto-1');
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-02-01T00:00:00Z'));
-        $this->assertSame(Assignments::ACTIVE, Assignments::state($id));
         $this->assertFalse(self::allowed());
         self::base();
-        $this->assertSame(Assignments::REVOKED, Assignments::state($id));
+        $this->assertTrue(self::allowed('deliveries.read'));
         $this->assertFalse(self::allowed());
     }
 
@@ -306,6 +310,70 @@ final class SupplementaryRolesTest extends TestCase
         $this->assertStringContainsString('E133', implode(' ', AccessManifest::problems(self::manifest(['transition.administration' => ['sender', 'delivery_reviewer']]))));
         $this->assertStringContainsString('E133', implode(' ', RoleMapping::problems(self::manifest(), ['transition.administration' => ['delivery_reviewer']])));
         $this->assertSame([], RoleMapping::problems(self::manifest(), [self::ROLE => []]));
+        $this->assertStringContainsString('E133', implode(' ', AccessManifest::problems([...self::manifest(), AccessManifest::ASSIGNABLE_ROLES => ['delivery_reviewer']])));
+    }
+
+    /** E133 f: Ihre geschützten Rechte hat im Bereich «transition» niemand sonst, auch nicht über eine andere Modulrolle; die aufnehmende Schule schon. */
+    public function test_geschuetzte_rechte_gehoeren_im_bereich_nur_ihr(): void
+    {
+        $manifest = self::manifest(['administration.pupils' => ['office']]);
+        $manifest['roles']['office'] = ['delivery_lists.read_ahv_sensitive'];
+        $this->assertSame([], AccessManifest::problems($manifest));
+
+        $wrong = $manifest;
+        $wrong['function_roles']['transition.administration'] = ['sender', 'office'];
+        $this->assertStringContainsString('E133', implode(' ', AccessManifest::problems($wrong)));
+        $own = [...$manifest, CustomRole::MANIFEST_KEY => ['org.transition.office_a' => 'transition.administration']];
+        $this->assertStringContainsString('E133', implode(' ', RoleMapping::problems($own, ['org.transition.office_a' => ['office']])));
+        $this->assertSame([], RoleMapping::problems($own, ['administration.head' => ['office']]));
+
+        $entry = fn (string $source): ClaimEntry => new ClaimEntry('office', self::SCOPES, false, 'a-1', $source);
+        $this->assertCount(1, SupplementaryRoles::withoutDetours($manifest, [$entry('administration.pupils')]));
+        $this->assertSame([], SupplementaryRoles::withoutDetours($manifest, [$entry('transition.administration'), $entry('org.transition.office_a')]));
+    }
+
+    /** E133 c: Jedes geschützte Recht verlangt den frischen zweiten Faktor, ein Ende und das Protokoll. */
+    public function test_manifest_verlangt_zweiten_faktor(): void
+    {
+        foreach (['step_up', 'expiry_required'] as $flag) {
+            foreach (['delivery_lists.read_ahv_sensitive', 'delivery_lists.export'] as $ability) {
+                $manifest = self::manifest();
+                $manifest['abilities'][$ability][$flag] = false;
+                $this->assertStringContainsString('E133', implode(' ', AccessManifest::problems($manifest)), $ability.' '.$flag);
+            }
+        }
+    }
+
+    /** Ab Werk sagt die Kontoverwaltung des Moduls, ob das Konto einen zweiten Faktor hat; ohne sie gilt: keiner. */
+    public function test_zweiter_faktor_aus_der_kontoverwaltung(): void
+    {
+        (new CoreServiceProvider($this->app))->boot();
+        $this->assertFalse(SupplementaryRoles::hasSecondFactor(self::ORG, 'konto-20'));
+
+        $accounts = $this->createStub(ManagedAccounts::class);
+        $accounts->method('account')->willReturnCallback(fn (string $id, ?string $organization): ?ManagedAccount => $organization === self::ORG && in_array($id, ['konto-20', 'konto-21'], true)
+            ? new ManagedAccount($id, $organization, 'Konto', 'konto@example.org', [], false, null, $id === 'konto-20', false, false, true) : null);
+        $this->app->instance(ManagedAccounts::class, $accounts);
+        $this->assertTrue(SupplementaryRoles::hasSecondFactor(self::ORG, 'konto-20'));
+        $this->assertFalse(SupplementaryRoles::hasSecondFactor(self::ORG, 'konto-21'));
+        $this->assertFalse(SupplementaryRoles::hasSecondFactor(self::ORG, 'konto-99'));
+    }
+
+    /** E133 d: Nach einer Lücke zwischen zwei Grundzuweisungen lebt sie nicht auf, auch ohne den täglichen Lauf; das Protokoll nennt die Folge. */
+    public function test_luecke_zwischen_grundzuweisungen(): void
+    {
+        $base = self::base();
+        $id = self::granted($base);
+        self::base('transition.administration_head', until: '2027-02-01T00:00:00Z');
+        Assignments::request(new Assignment('person', 'konto-20', self::ORG, 'transition.administration', [], self::SCOPES, new DateTimeImmutable('2027-02-01T12:00:00Z'),
+            new DateTimeImmutable('2027-08-01T00:00:00Z'), 'uebertritt-2027'), 'konto-1');
+        Assignments::revoke($base, 'konto-1');
+        $this->assertSame('2027-02-01T00:00:00+00:00', Assignments::find($id)?->validUntil?->format('c'));
+        $this->assertDatabaseHas('security_events', ['action' => 'access.supplement.shortened', 'target_id' => $id]);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2027-02-01T13:00:00Z'));
+        $this->assertTrue(self::allowed('deliveries.read'));
+        $this->assertFalse(self::allowed());
     }
 
     /** E133 f: Aus Ident gilt sie nie: Ein Token mit der Rolle ist ungültig, und ihre Modulrolle auf anderem Weg gibt kein Recht. */

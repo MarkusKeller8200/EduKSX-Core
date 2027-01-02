@@ -16,8 +16,13 @@ use DateTimeImmutable;
  * - Immer ein Antrag mit zweiter Person, nie für sich selbst, nur an ein Konto mit zweitem Faktor.
  * - Nie delegiert, nie als Stellvertretung, nie für Zugänge ohne Konto oder Servicekonten; keine eigene Rolle darunter.
  * - Sie endet mit ihrer Grundzuweisung (Entzug, Sperre, Ablauf) und lebt nicht von selbst wieder auf.
- * - Ihre Modulrollen gehören nur ihr: weder der Vorlage noch der Zuordnung einer Schule nach einer anderen Funktionsrolle.
- *   Einträge eines Tokens, die sie auf einem anderen Weg geben, zählen nicht.
+ * - Ihre Modulrollen gehören nur ihr, ihre geschützten Rechte hat im Bereich `transition` keine andere Funktionsrolle: weder
+ *   nach der Vorlage noch nach der Zuordnung einer Schule. Einträge eines Tokens auf einem anderen Weg zählen nicht.
+ *
+ * **Pflichten des Moduls:** beim Abschluss der Lieferung die Zusatzrolle entziehen und den Stand bei jedem Abruf prüfen, den
+ * zweiten Faktor je Zweck neu verlangen (höchstens 10 Minuten; das Step-up des Core zählt auch die Anmeldung), nur den
+ * gelieferten Stand der eigenen Schulgemeinde zeigen und nie nach dem Namen einer Modulrolle entscheiden, nur über
+ * {@see AccessCheck} oder das Gate.
  *
  * @experimental
  */
@@ -78,34 +83,47 @@ final class SupplementaryRoles
     }
 
     /**
-     * Beruht die Zusatzrolle auf einer dieser Zuweisungen: Grundrolle aus dem Katalog, nicht delegiert, gleicher
-     * Geltungsbereich und nicht enger? Ob die Zuweisungen gelten, hat der Aufrufer geprüft.
+     * Beruht die Zusatzrolle auf einer dieser Zuweisungen? Ob die Zuweisungen gelten, hat der Aufrufer geprüft.
      *
      * @param  iterable<Assignment>  $held  wirksame Zuweisungen desselben Kontos in derselben Organisation
      * @param  DateTimeImmutable|null  $until  so lange muss die Grundzuweisung mindestens laufen
      */
     public static function supported(Assignment $assignment, iterable $held, ?DateTimeImmutable $until = null): bool
     {
-        $rule = self::RULES[(string) $assignment->functionRole] ?? null;
-        if ($rule === null) {
+        if (! self::is($assignment->functionRole)) {
             return true;
         }
+        $end = self::carriedUntil($assignment, $held);
+
+        return $end !== null && ($until === null || $end >= $until);
+    }
+
+    /**
+     * Wie lange tragen diese Zuweisungen die Zusatzrolle? Es zählt nur eine nicht delegierte Grundrolle aus dem Katalog mit
+     * gleichem und nicht engerem Geltungsbereich und einem Ende; null, wenn keine trägt.
+     *
+     * @param  iterable<Assignment>  $held
+     */
+    public static function carriedUntil(Assignment $assignment, iterable $held): ?DateTimeImmutable
+    {
+        $rule = self::RULES[(string) $assignment->functionRole] ?? null;
+        $end = null;
+        if ($rule === null) {
+            return null;
+        }
         foreach ($held as $base) {
-            if (! in_array($base->functionRole, $rule['bases'], true) || $base->delegatedFrom !== null
-                || array_diff(array_keys($base->scopes), $rule['scopes']) !== []
-                || ($until !== null && $base->validUntil !== null && $base->validUntil < $until)) {
+            if (! in_array($base->functionRole, $rule['bases'], true) || $base->delegatedFrom !== null || $base->validUntil === null
+                || array_diff(array_keys($base->scopes), $rule['scopes']) !== []) {
                 continue;
             }
             $same = true;
             foreach ($rule['shared'] as $type) {
                 $same = $same && isset($base->scopes[$type], $assignment->scopes[$type]) && $base->scopes[$type] === $assignment->scopes[$type];
             }
-            if ($same) {
-                return true;
-            }
+            $end = $same ? max($end ?? $base->validUntil, $base->validUntil) : $end;
         }
 
-        return false;
+        return $end;
     }
 
     /**
@@ -143,7 +161,56 @@ final class SupplementaryRoles
     }
 
     /**
-     * Verstösse des Manifests: Eine Modulrolle einer Zusatzrolle steht bei keiner anderen Funktionsrolle.
+     * Geschützte Rechte, die nach der Vorlage eine Zusatzrolle gibt: besonders schützenswert, privilegiert, mit erhöhtem Schutz
+     * oder ein Export. Im Bereich der Zusatzrolle erhält sie keine andere Funktionsrolle.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @return list<string>
+     */
+    private static function protectedAbilities(array $manifest): array
+    {
+        $out = [];
+        $roles = is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [];
+        $defined = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
+        foreach (self::moduleRoles($manifest) as $moduleRole) {
+            foreach (is_array($roles[$moduleRole] ?? null) ? $roles[$moduleRole] : [] as $ability) {
+                $definition = is_string($ability) ? ($defined[$ability] ?? null) : null;
+                if (is_string($ability) && is_array($definition) && (($definition['sensitive'] ?? true) !== false || ($definition['protection'] ?? '') !== 'normal'
+                    || ($definition[AccessManifest::ELEVATED] ?? false) !== false || str_starts_with(explode('.', $ability)[1] ?? '', 'export'))) {
+                    $out[$ability] = $ability;
+                }
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /**
+     * Gibt diese Modulrolle einer anderen Funktionsrolle etwas, das nur die Zusatzrolle geben darf? Null, wenn nein, sonst der
+     * Grund. Die aufnehmende Schule darf dieselben Rechte über ihre eigenen Rollen haben (RS12 a), die abgebende nicht.
+     *
+     * @internal für {@see RoleMapping}
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  string|null  $base  Grundrolle der Funktionsrolle ({@see CustomRole::base()})
+     */
+    public static function mappingProblem(array $manifest, ?string $base, string $moduleRole): ?string
+    {
+        if (self::is($base)) {
+            return null;
+        }
+        if (in_array($moduleRole, self::moduleRoles($manifest), true)) {
+            return 'gehört nur einer Zusatzrolle (E133)';
+        }
+        $granted = is_array($manifest['roles'] ?? null) && is_array($manifest['roles'][$moduleRole] ?? null) ? $manifest['roles'][$moduleRole] : [];
+
+        return $base !== null && AssignmentRules::areaOf($base) === 'transition' && array_intersect(array_filter($granted, is_string(...)), self::protectedAbilities($manifest)) !== []
+            ? 'enthält ein geschütztes Recht einer Zusatzrolle; im Bereich «transition» gibt es nur sie (E133)' : null;
+    }
+
+    /**
+     * Verstösse des Manifests: Modulrolle und geschützte Rechte gehören im Bereich nur der Zusatzrolle, und jedes geschützte
+     * Recht verlangt beim Zugriff den frischen zweiten Faktor, ein Ende und das Protokoll, nur für Personen.
      *
      * @internal für {@see AccessManifest}
      *
@@ -152,11 +219,22 @@ final class SupplementaryRoles
      */
     public static function manifestProblems(array $manifest): array
     {
-        $own = self::moduleRoles($manifest);
+        if (self::moduleRoles($manifest) === []) {
+            return [];
+        }
         $problems = [];
-        foreach ($own === [] ? [] : (array) $manifest['function_roles'] as $functionRole => $moduleRoles) {
-            foreach (self::is((string) $functionRole) || ! is_array($moduleRoles) ? [] : array_intersect($own, array_filter($moduleRoles, is_string(...))) as $moduleRole) {
-                $problems[] = "function_roles «{$functionRole}»: «{$moduleRole}» gehört nur einer Zusatzrolle (E133).";
+        foreach ((array) $manifest['function_roles'] as $functionRole => $moduleRoles) {
+            foreach (is_array($moduleRoles) ? array_filter($moduleRoles, is_string(...)) : [] as $moduleRole) {
+                $why = self::mappingProblem($manifest, (string) $functionRole, $moduleRole);
+                if ($why !== null) {
+                    $problems[] = "function_roles «{$functionRole}»: «{$moduleRole}» {$why}.";
+                }
+            }
+        }
+        foreach (self::protectedAbilities($manifest) as $ability) {
+            $definition = $manifest['abilities'][$ability];
+            if (($definition['step_up'] ?? null) !== true || ($definition['expiry_required'] ?? null) !== true || ($definition['audit'] ?? null) !== true || ($definition['actors'] ?? null) !== ['person']) {
+                $problems[] = "Recht «{$ability}» einer Zusatzrolle: «step_up», «expiry_required» und «audit» müssen true sein, «actors» nur person (E133).";
             }
         }
 
@@ -164,10 +242,10 @@ final class SupplementaryRoles
     }
 
     /**
-     * Einträge ohne jene, die eine Modulrolle einer Zusatzrolle auf einem anderen Weg geben, etwa aus einer Zuordnung in Ident
-     * oder im Modul vergeben (RS12 d).
+     * Einträge ohne jene, die Modulrolle oder geschützte Rechte einer Zusatzrolle auf einem anderen Weg geben, etwa aus einer
+     * Zuordnung in Ident oder im Modul vergeben (RS12 d).
      *
-     * @internal für {@see AccessState::allowed()}
+     * @internal für {@see AccessState::allowed()} und {@see IdentClaims}
      *
      * @param  array<array-key, mixed>  $manifest
      * @param  list<ClaimEntry>  $entries
@@ -175,9 +253,14 @@ final class SupplementaryRoles
      */
     public static function withoutDetours(array $manifest, array $entries): array
     {
-        $own = self::moduleRoles($manifest);
+        return self::moduleRoles($manifest) === [] ? $entries : array_values(array_filter($entries, function (ClaimEntry $entry) use ($manifest): bool {
+            if (self::is($entry->sourceRole)) {
+                return ! $entry->inherited && ! $entry->delegated;
+            }
+            // eine eigene Rolle der abgebenden Seite heisst org.transition.…; der Bereich steht im Schlüssel (S10)
+            $area = AssignmentRules::areaOf($entry->sourceRole);
 
-        return $own === [] ? $entries : array_values(array_filter($entries,
-            fn (ClaimEntry $entry): bool => ! in_array($entry->role, $own, true) || (self::is($entry->sourceRole) && ! $entry->inherited && ! $entry->delegated)));
+            return self::mappingProblem($manifest, $area === 'transition' ? 'transition' : null, $entry->role) === null;
+        }));
     }
 }

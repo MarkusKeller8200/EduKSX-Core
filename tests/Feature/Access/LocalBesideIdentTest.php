@@ -457,7 +457,9 @@ final class LocalBesideIdentTest extends BesideIdentTestCase
             }
         }
         $this->assertSame(['AccessLocks', 'LocalClaim'], $direct);
-        $this->assertSame(1, substr_count((string) file_get_contents(__DIR__.'/../../../src/Access/Assignments.php'), 'self::effective('), 'nur in own()');
+        $source = (string) file_get_contents(__DIR__.'/../../../src/Access/Assignments.php');
+        $this->assertSame(2, substr_count($source, 'self::effective('), 'nur in own() und held()');
+        $this->assertDoesNotMatchRegularExpression('/self::held\([^)]*\$(by|grantor)\b/', $source, 'held() gilt dem Konto mit der Zusatzrolle, nie der handelnden Person (E133)');
     }
 
     /** MX6, MX9: Eine Delegation wirkt nicht mehr als ihre Quelle, auch vor dem täglichen Lauf. */

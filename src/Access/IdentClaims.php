@@ -314,7 +314,7 @@ final class IdentClaims
                 if (! in_array($claim->actor, $actors, true)) {
                     return null;   // Gäste und Dienste erhalten kein Konto, Dienste melden sich nie an
                 }
-                $roles = array_values(array_unique(array_map(fn (ClaimEntry $e): string => $e->role, $claim->entriesAt($now))));
+                $roles = array_values(array_unique(array_map(fn (ClaimEntry $e): string => $e->role, SupplementaryRoles::withoutDetours(ReleasedRights::manifest(), $claim->entriesAt($now)))));
                 $suspended = $claim->suspended !== [];
             }
             if (isset($claims['eduksx_platform'])) {

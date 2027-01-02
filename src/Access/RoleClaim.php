@@ -163,8 +163,9 @@ final readonly class RoleClaim
             if ($origin !== ClaimEntry::MODULE && RoleCatalog::keyProblems($entry['source_role'] ?? '') !== []) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «".($entry['source_role'] ?? '').'» ist kein gültiger Schlüssel (R20).';
             }
-            if (SupplementaryRoles::is($entry['source_role'] ?? null) && (($data['iss'] ?? null) !== LocalClaim::ISSUER || $roles['actor'] !== self::PERSON)) {
-                $reasons[] = "Zuweisung «{$entry['assignment']}»: Die Zusatzrolle «{$entry['source_role']}» gilt nur als lokale Zuweisung an eine Person, nie aus Ident (E133).";
+            $sourceRole = $entry['source_role'] ?? null;
+            if (SupplementaryRoles::is($sourceRole) && (($data['iss'] ?? null) !== LocalClaim::ISSUER || $roles['actor'] !== self::PERSON)) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Die Zusatzrolle «{$sourceRole}» gilt nur als lokale Zuweisung an eine Person, nie aus Ident (E133).";
             }
             try {
                 $validUntil = isset($entry['valid_until']) ? new DateTimeImmutable($entry['valid_until']) : null;
