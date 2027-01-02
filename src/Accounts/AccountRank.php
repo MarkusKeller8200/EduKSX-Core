@@ -179,7 +179,7 @@ final class AccountRank
             return [];
         }
         $roles = [];
-        $rows = DB::table($table)->whereRaw('lower(target_user_id) = ?', [strtolower($accountId)])
+        $rows = DB::table($table)->whereRaw('lower(cast(target_user_id as text)) = ?', [strtolower($accountId)])   // im Modul auch eine UUID (#696)
             ->where(fn (Builder $q) => $q->where('status', 'pending')->orWhere(fn (Builder $q) => $q->where('status', 'approved')->where('decided_at', '>=', self::since()->format('Y-m-d H:i:s'))))
             ->get(['requested_role', 'previous_role']);
         foreach ($rows as $row) {

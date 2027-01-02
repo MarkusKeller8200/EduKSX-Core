@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  *         public function label(): string { return 'Begriffe'; }
  *         public function model(): string { return Term::class; }
  *         public function title(Model $entry): string { return $entry->name; }
- *         public function allowed(): bool { return Gate::allows('terms.restore'); }
+ *         public function allowed(): bool { return Gate::allows('terms.trash'); }
  *         public function resource(): ?string { return null; }
  *     }
  *
@@ -35,7 +35,7 @@ abstract class TrashKind
     /** Bezeichnung des Eintrags für die Liste. */
     abstract public function title(Model $entry): string;
 
-    /** Darf die handelnde Person Einträge dieser Art im Papierkorb sehen und wiederherstellen? Ohne das Recht fehlt die Art ganz. */
+    /** Darf die handelnde Person Einträge dieser Art im Papierkorb sehen? Ohne das Recht fehlt die Art ganz. Wiederherstellen verlangt zusätzlich `eduksx.trash.restore_ability` (E4-8). */
     abstract public function allowed(): bool;
 
     /**

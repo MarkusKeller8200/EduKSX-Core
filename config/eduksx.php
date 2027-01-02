@@ -89,10 +89,10 @@ return [
         'roles' => [],                          // z. B. ['admin', 'school_head', 'special_needs']
         'request_ability' => null,              // Recht zum Beantragen, z. B. 'users.manage'
         'confirm_ability' => null,              // Recht zum Bestätigen/Ablehnen, z. B. 'roles.confirm'
-        'valid_days' => 30,                     // offener Antrag verfällt (#678)
+        'valid_days' => 30,                     // offener Antrag verfällt (#678), höchstens 30
         'approver_role_days' => 7,              // wer die eigene Rolle erst so kurz hat, bestätigt nicht
-        'retention_days' => 365,                // bewilligte und abgelehnte Anträge löschen
-        'expired_retention_days' => 30,         // verfallene Anträge löschen (#678)
+        'retention_days' => 30,                 // entschiedene Anträge löschen, höchstens 30 (#679)
+        'expired_retention_days' => 30,         // verfallene Anträge löschen (#678), nie später als die entschiedenen
         'table' => 'role_requests',
     ],
 
@@ -289,7 +289,7 @@ return [
         'step_ttl' => 900,                      // zusätzliche Bestätigung in der Sitzung gilt so viele Sekunden, höchstens 900 (#570)
         // Werte je Zweck, nur innerhalb derselben Obergrenzen, z. B. ['transition.parent' => ['max_days' => 30, 'session_idle' => 900]]
         'purposes' => [],
-        // Abgebende Lehrpersonen erfassen besonders schützenswerte Angaben ohne Konto (Architektur UT9, GuestEntries). Erst
+        // Abgebende Lehrpersonen erfassen, lesen und drucken besonders schützenswerte Angaben ohne Konto (Architektur UT9, GuestEntries). Erst
         // einschalten, wenn Rechtsgrundlage, Folgenabschätzung, Vorabkontrolle und Information geklärt sind
         'sensitive_entry' => filter_var(env('EDUKSX_GUEST_SENSITIVE_ENTRY', false), FILTER_VALIDATE_BOOL),
     ],
@@ -590,11 +590,22 @@ return [
     ],
 
     /*
+    | Auskunft durch die Administration (KONZEPT-ADMINSEITEN E4-5, #681). `assessed_on`: Tag (JJJJ-MM-TT), an dem das Modul seine
+    | Folgenabschätzung für die Auskunft nachgeführt hat. Ohne gültiges Datum, auch bei einem in der Zukunft, sind Seite, Route und
+    | `PersonalData::forAdministration()` gesperrt. Das Datum ersetzt die fachliche Prüfung nicht.
+    */
+    'disclosure' => [
+        'assessed_on' => null,
+    ],
+
+    /*
     | Papierkorb (DB-Standard B3, #657): Tage bis zum endgültigen Löschen, für alle Arten gleich. Arten meldet das Modul mit
-    | `Trash\Trash::register()` an; endgültig löscht der Löschlauf (`retention.enabled`).
+    | `Trash\Trash::register()` an; endgültig löscht der Löschlauf (`retention.enabled`). `restore_ability`: eigenes Recht der Administration
+    | zum Wiederherstellen (KONZEPT-ADMINSEITEN E4-8). Es steht allein in seiner Rolle, die keine Vorlage vergibt; ohne Angabe geht es nicht.
     */
     'trash' => [
         'days' => env('EDUKSX_TRASH_DAYS', 30),
+        'restore_ability' => null,
     ],
 
     /*
@@ -868,6 +879,7 @@ return [
         'single_organization' => false,
         'pages' => [
             // 'system' => ['enabled' => true, 'ability' => 'system.read', 'view' => 'admin/system'],
+            // 'queue' => ['enabled' => true, 'ability' => 'queue.read', 'manage_ability' => 'queue.manage', 'view' => 'admin/warteschlange'],   // zweites Recht für die Schritte
             // 'schema' => ['enabled' => true, 'ability' => 'developer.read', 'view' => 'admin/datenbankschema',
             //     'public_path' => 'datenmodell', 'public_tables' => ['terms']],   // öffentlich nur diese Tabellen (ADS12)
             // 'api' => ['enabled' => true, 'ability' => 'developer.read', 'view' => 'api/scalar', 'swagger_view' => 'api/swagger', 'spec' => base_path('openapi/glossary-v1.json')],
@@ -956,7 +968,7 @@ return [
     | EduKSX-Suite. Sie setzt beide Werte; der Pfad ist der gemeinsame Ordner für Aufträge.
     */
     'system' => [
-        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox'],
+        'checks' => ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'ident_reconciliation', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox', 'admin_pages'],
         'environment' => [],
         'update_check' => filter_var(env('EDUKSX_UPDATE_CHECK', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'update_repo' => env('EDUKSX_UPDATE_REPO'),

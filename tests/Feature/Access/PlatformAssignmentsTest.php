@@ -182,7 +182,7 @@ final class PlatformAssignmentsTest extends TestCase
         $this->assertContains('access.platform.approved', self::actions());
     }
 
-    /** E82 (P3): Ohne zweite Person bleibt der Antrag offen; die begünstigte Person bestätigt nie sich selbst. */
+    /** E82 (P3): Ohne zweite Person bleibt der Antrag offen, höchstens 30 Tage; die begünstigte Person bestätigt nie sich selbst. */
     public function test_request_stays_open_without_second_person(): void
     {
         PlatformAssignments::installOperator('betrieb-1', 'GS-2026-17');
@@ -194,6 +194,31 @@ final class PlatformAssignmentsTest extends TestCase
         } finally {
             $this->assertSame(PlatformAssignments::REQUESTED, PlatformAssignments::state($id));
         }
+    }
+
+    /** #678 (E2-3): Auch ein Antrag auf eine Plattformrolle verfällt nach 30 Tagen und steht danach einem neuen nicht im Weg. */
+    public function test_open_request_expires_and_is_deleted(): void
+    {
+        $this->operators();
+        $start = CarbonImmutable::now('UTC');
+        $id = PlatformAssignments::request(Assignment::PERSON, 'redaktion-1', 'global_editor', self::until(), 'betrieb-1', true);
+
+        $this->travelTo($start->addDays(30));
+        $this->assertNotContains($id, array_column(PlatformAssignments::overview('betrieb-2', true), 'id'));
+        try {
+            PlatformAssignments::approve($id, 'betrieb-2', true);
+            $this->fail('Erwartet: abgewiesen.');
+        } catch (AssignmentRefused $e) {
+            $this->assertStringContainsString('verfallen', implode(' ', $e->problems));
+        }
+        $new = PlatformAssignments::request(Assignment::PERSON, 'redaktion-1', 'global_editor', self::until(), 'betrieb-1', true);
+        $this->assertSame(['expired' => 1, 'pruned' => 0], PlatformAssignments::expireRequests());
+        $this->assertSame(PlatformAssignments::REQUESTED, PlatformAssignments::state($new));
+        $this->assertContains('access.platform.request_expired', self::actions());
+
+        $this->travelTo($start->addDays(60));
+        $this->assertSame(['expired' => 1, 'pruned' => 1], PlatformAssignments::expireRequests());
+        $this->assertNull(PlatformAssignments::state($id));
     }
 
     /** E82 (P3), E41: Antrag und Bestätigung verlangen den frischen zweiten Faktor; der Versuch ohne steht im Protokoll. */

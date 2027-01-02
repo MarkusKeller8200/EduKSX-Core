@@ -64,7 +64,9 @@ final class PasskeyExceptions
 
             return [$account, $case];
         });
-        PasskeyMail::dispatchTo($account->email, new PasskeyMail('exception', until: $until->format('d.m.Y')));
+        if (ProfileRefresh::addressUsable($account->id)) {
+            PasskeyMail::dispatchTo($account->email, new PasskeyMail('exception', until: $until->format('d.m.Y')));
+        }
         PasskeyMail::dispatchTo($contact, new PasskeyMail('exception_notice', case: $case));
 
         return $until;

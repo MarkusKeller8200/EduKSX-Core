@@ -288,7 +288,8 @@ final class PlatformAssignments
                 throw new AssignmentRefused([self::NOT_GRANTER]);
             }
             $taken = self::live()->where('subject', $subject)->where('role', $role)
-                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->exists();
+                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->get()
+                ->contains(fn (stdClass $row): bool => ! RequestExpiry::lapsed($row, $now));
             if ($taken) {
                 throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
             }
@@ -425,7 +426,8 @@ final class PlatformAssignments
             AccessState::hold(AccessState::PLATFORM);
             self::recheck($by);
             $taken = self::live()->where('subject', $subject)->where('role', $role)
-                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->exists();
+                ->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])->where('valid_until', '>', self::store($now))->lockForUpdate()->get()
+                ->contains(fn (stdClass $row): bool => ! RequestExpiry::lapsed($row, $now));
             if ($taken) {
                 throw new AssignmentRefused(['Dieses Konto hat die Rolle bereits oder ein Antrag dafür ist offen.']);
             }
@@ -448,6 +450,9 @@ final class PlatformAssignments
             self::recheck($by);
             if ($row->state !== self::REQUESTED) {
                 throw new AssignmentRefused(['Der Antrag ist nicht mehr offen.']);
+            }
+            if (RequestExpiry::lapsed($row, self::now())) {
+                throw new AssignmentRefused(['Der Antrag ist nach '.Assignments::REQUEST_DAYS.' Tagen verfallen. Bitte den Antrag neu stellen.']);
             }
             if (self::read((string) $row->valid_until) <= self::now()) {
                 throw new AssignmentRefused(['Die beantragte Gültigkeit ist abgelaufen. Bitte den Antrag neu stellen.']);
@@ -607,6 +612,18 @@ final class PlatformAssignments
     }
 
     /**
+     * Offene Anträge verfallen lassen und verfallene löschen, mit denselben Fristen wie {@see Assignments::expireRequests()} (#678).
+     *
+     * @internal täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @return array{expired: int, pruned: int}
+     */
+    public static function expireRequests(?DateTimeImmutable $now = null): array
+    {
+        return RequestExpiry::run(self::TABLE, self::TARGET, 'access.platform', $now);
+    }
+
+    /**
      * Abgelaufene Plattformrollen: einmal je Zuweisung einen Ende-Eintrag ins Sicherheitsprotokoll schreiben; ab ihm
      * läuft die Aufbewahrung der Einträge zu dieser Zuweisung (E40).
      *
@@ -721,6 +738,9 @@ final class PlatformAssignments
         foreach (DB::table(self::TABLE)->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
             ->when($lightOnly, fn ($q) => $q->where('tier', self::TIER_LIGHT))
             ->where('valid_until', '>', self::store($now))->orderBy('role')->orderBy('id')->get() as $row) {
+            if (RequestExpiry::lapsed($row, $now)) {
+                continue;
+            }
             $light = $row->tier === self::TIER_LIGHT;
             $out[] = [
                 'id' => (string) $row->id, 'actor' => (string) $row->actor, 'subject' => (string) $row->subject, 'role' => (string) $row->role,

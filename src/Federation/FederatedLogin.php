@@ -42,6 +42,19 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class FederatedLogin
 {
+    /** @var (Closure(string): void)|null */
+    private static ?Closure $profileTaken = null;
+
+    /**
+     * @internal meldet ein neues Konto mit Angaben aus Ident (FA9, #686); setzt der Core beim Start
+     *
+     * @param  (Closure(string): void)|null  $callback
+     */
+    public static function profileTakenUsing(?Closure $callback): void
+    {
+        self::$profileTaken = $callback;
+    }
+
     public const SESSION = 'eduksx.federation.link';
 
     public const TTL = 600;
@@ -200,6 +213,9 @@ final class FederatedLogin
                     throw FederationFailed::because('account_locked');
                 }
                 IdentityLinks::linkNewAccount($identity, (string) $account->getAuthIdentifier());
+                if ($accounts instanceof RefreshesProfile && $profile !== [] && ProfileClaims::onDemand(Federation::provider($identity->provider))) {
+                    self::$profileTaken === null ? null : (self::$profileTaken)((string) $account->getAuthIdentifier());   // FA9, #686
+                }
             }
 
             return $account;
@@ -218,13 +234,15 @@ final class FederatedLogin
      * Angaben zur Person beim Speichern: Eine Meldung der Datenbank kann ihre Werte nennen, z. B. eine schon vergebene Adresse. Sie wird
      * darum durch einen festen Grund ohne die ursprüngliche Ausnahme ersetzt; im Anwendungsprotokoll steht nur ihr Code (#489).
      *
+     * @internal
+     *
      * @template T
      *
      * @param  array<string, ?string>  $profile
      * @param  Closure(): T  $save
      * @return T
      */
-    private static function withoutValues(#[\SensitiveParameter] array $profile, Closure $save): mixed
+    public static function withoutValues(#[\SensitiveParameter] array $profile, Closure $save): mixed
     {
         try {
             return $save();

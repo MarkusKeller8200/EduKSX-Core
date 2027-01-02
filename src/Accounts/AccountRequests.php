@@ -507,8 +507,8 @@ final class AccountRequests
         }
         $id = strtolower($accountId);
 
-        return AccountRequest::query()->whereRaw('lower(requested_by_id) = ?', [$id])->update(['requested_by_id' => null])
-            + AccountRequest::query()->whereRaw('lower(decided_by_id) = ?', [$id])->update(['decided_by_id' => null]);
+        return AccountRequest::query()->whereRaw('lower(cast(requested_by_id as text)) = ?', [$id])->update(['requested_by_id' => null])
+            + AccountRequest::query()->whereRaw('lower(cast(decided_by_id as text)) = ?', [$id])->update(['decided_by_id' => null]);
     }
 
     public static function table(): string

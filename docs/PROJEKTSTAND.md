@@ -1,7 +1,15 @@
 # EduKSX-Core – Projektstand
 
-> Stand 02.01.2027 (126): Versandkonto mit «Mit Microsoft anmelden» verbinden (#695), Zustimmung eines Microsoft-Admins im selben Ablauf. Eine Migration. Kein Bruch. Durch automatische Tests belegt,
+> Stand 02.01.2027 (127): Versandkonto mit «Mit Microsoft anmelden» verbinden (#695), Zustimmung eines Microsoft-Admins im selben Ablauf. Eine Migration. Kein Bruch. Durch automatische Tests belegt,
 > nicht mit einem echten Mandanten ausprobiert.
+>
+> Stand 02.01.2027 (126): Rückseite ohne Konto innerhalb der Klasse lesen und drucken (#690), Kontoverwaltung unter PostgreSQL mit UUID (#696). Rollenkonzept 1.80 (E132, F151). Keine Migration, kein Bruch. Durch automatische Tests belegt,
+> in keinem Modul ausprobiert; EduKSX-Registry #1044 wartet darauf. Mit echten Daten erst nach der Beurteilung der Fachperson (O55, O67).
+>
+> Stand 02.01.2027 (125): Folge-Issues aus EduKSX-Architektur 0.12.0 umgesetzt (Auftrag Markus): Referenzlisten (#676), vergessene Passwörter von Lernenden (#677),
+> Administrationsseiten der Etappen 2 bis 4 (#679 bis #681), Namen und Adressen aus Ident (#686).
+> Rollenkonzept 1.79 (E131, F150). Fünf Migrationen. **Bruch** für Module, die `Trash::restore()` oder `PersonalData::forAdministration()` nutzen. Durch automatische Tests belegt, nicht
+> auf test und nicht in einem Modul ausprobiert. Offen: Beurteilung der Fachperson (O64 bis O66).
 >
 > Stand 02.01.2027 (124): Issues für 0.22.0 umgesetzt: wiederholte API-Anfragen (#655), Grundgerüst für MCP-Server (#651, neuer Bereich `Mcp`), PDF lesen (#650, neuer Bereich `Pdf`), Fristen der
 > Rollenanträge (#678), Löschdatum beim Export des Plattformprotokolls (#683), Speichergrenze für Tests (#684); #682 war schon eingebaut. Planung erneuert bis 0.24.0. Rollenkonzept 1.78 (E130,

@@ -86,6 +86,9 @@ final class PersonalData
      */
     private const NEUTRAL = ['identity.redirect_released', 'identity.redirect_agreed', 'identity.redirect_confirmed'];
 
+    /** Freigabe durch eine zweite Person (#681): Sie kann auf zurückgehaltene Angaben hinweisen und fehlt darum in der Auskunft (AS2). */
+    private const RELEASED = 'personal_data.released';
+
     /** @var list<string> */
     private static array $silent = [];
 
@@ -191,6 +194,9 @@ final class PersonalData
     public static function forAdministration(string $organizationId, string $account, Authenticatable $by, string $case): array
     {
         $purpose = new AuditPurpose(AuditPurpose::SUBJECT_ACCESS, $case);
+        if (! self::assessed()) {
+            throw new LogicException('Auskunft: gesperrt, bis das Modul mit eduksx.disclosure.assessed_on das Datum der nachgeführten Folgenabschätzung nennt.');
+        }
         if (! Str::isUuid($organizationId) || $account === '' || strlen($account) > 255 || preg_match('/[@\s]/', $account) === 1) {
             throw new InvalidArgumentException('Auskunft: Organisation und Konto brauchen ihre interne Kennung, nie einen Namen oder eine Adresse.');
         }
@@ -208,6 +214,68 @@ final class PersonalData
         $withheld = self::$withheld !== null && (self::$withheld)($by, $organizationId, $account) === true;
 
         return self::disclose($subject, [$organizationId], $withheld, $who['linked'] === false, $by, $purpose);
+    }
+
+    /**
+     * Nennt das Modul das Datum seiner nachgeführten Folgenabschätzung (KONZEPT-ADMINSEITEN E4-5)? Ein Datum in der Zukunft gilt nicht.
+     */
+    public static function assessed(): bool
+    {
+        $date = config('eduksx.disclosure.assessed_on');
+
+        return is_string($date) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $date, $m) === 1 && checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+            && $date <= CarbonImmutable::now('Europe/Zurich')->toDateString();
+    }
+
+    /**
+     * Darf diese Person die Auskunft über das Konto erstellen oder freigeben? Nie über sich selbst. Ohne Eintrag im Protokoll.
+     *
+     * @internal
+     */
+    public static function mayDisclose(string $organizationId, string $account, Authenticatable $by): bool
+    {
+        $who = IdentAccounts::of($account);
+
+        return self::$authorize !== null && ! (new DisclosureSubject($who['account'], [...$who['subjects'], $account]))->is(self::idOf($by)) && (self::$authorize)($by, $organizationId, $account) === true;
+    }
+
+    /** @internal Sieht diese Person den zurückgehaltenen Teil? */
+    public static function seesWithheld(string $organizationId, string $account, Authenticatable $by): bool
+    {
+        return self::$withheld !== null && (self::$withheld)($by, $organizationId, $account) === true;
+    }
+
+    /**
+     * Enthielte die Auskunft besonders schützenswerte oder zurückgehaltene Angaben (E4-3)? Ein Feld ohne Datenklasse zählt als
+     * schützenswert. Was die Person nicht sähe, zählt nicht: Die Antwort verriete es sonst.
+     *
+     * @internal
+     */
+    public static function isSensitive(string $organizationId, string $account, Authenticatable $by, string $case): bool
+    {
+        $who = IdentAccounts::of($account);
+        $subject = new DisclosureSubject($who['account'], [...$who['subjects'], $account], true, $organizationId, $who['ambiguous']);
+        $tables = array_column(Schema::getTables(), 'name');
+        $withheld = self::seesWithheld($organizationId, $account, $by);
+        foreach (self::sections() as $section) {
+            if ($section->platform || ! in_array($section->table, $tables, true) || (! $section->accountWide && ! Schema::hasColumn($section->table, 'organization_id'))) {
+                continue;
+            }
+            [$open, $held] = self::rows($section, $subject, [$organizationId]);
+            if ($held !== [] && $withheld) {
+                return true;
+            }
+            foreach ($open as $row) {
+                foreach ($row as $field => $value) {
+                    if ($value !== null && (! DataClasses::has($section->table, $field) || DataClasses::of($section->table, $field) === DataClass::Sensitive)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // Schritte zum Schutz anderer im Sicherheitsprotokoll (AS2)
+        return $withheld && self::$silent !== [] && self::events($subject, new AuditPurpose(AuditPurpose::SUBJECT_ACCESS, $case))[1] !== [];
     }
 
     /**
@@ -526,6 +594,9 @@ final class PersonalData
         $key = Purposes::of($table);
         $open = $silent = [];
         foreach ($result['entries'] as $entry) {
+            if ($entry['action'] === self::RELEASED && $entry['role'] !== 'actor') {
+                continue;   // `omitted` nennt es immer gleich
+            }
             if (in_array($entry['action'], self::$silent, true)) {
                 $silent[] = $entry;
             } else {
@@ -543,6 +614,7 @@ final class PersonalData
             'rows' => $open,
             'omitted' => [
                 ['field' => 'details', 'label' => 'Angaben, Begründung und Gegenseite', 'reason' => 'können andere Personen nennen'],
+                ['field' => 'action', 'label' => 'Freigaben einer Auskunft durch eine zweite Person', 'reason' => 'gehören zur Prüfung des Gesuchs'],
                 ['field' => 'hash', 'label' => 'Prüfwerte', 'reason' => 'nur technisch'],
                 ['field' => 'organization_id', 'label' => 'Einträge gelöschter Organisationen', 'reason' => 'Ihr Protokoll ist geschlossen'],
             ],

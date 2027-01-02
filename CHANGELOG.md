@@ -17,13 +17,42 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Mit Microsoft anmelden (#695):** Das Versandkonto bei Microsoft 365 meldet sich einmal an, danach darf die Verbindung nur als dieses Konto senden. Die Zustimmung eines Microsoft-Admins geht im
   selben Ablauf. Läuft die Anmeldung ab, warnt die Systemseite. Der Weg mit Client-Secret bleibt. **Migration:** Tag `eduksx-mail-connection-migrations`.
   **Im Modul:** Knopf einbauen und `eduksx.mail.microsoft_return_path` setzen. **Im Betrieb:** App-Registrierung in Microsoft Entra ID anlegen.
+- **Referenzlisten (#676):** Länder, Sprachen, Kantone, Gemeinden und Ortschaften als Tabellen; `eduksx:referenzdaten` liest das Datenpaket der Suite ein. Eigene Einträge und die
+  Aktivierung je Organisation bleiben, gelöscht wird nichts. **Migration:** Tag `eduksx-reference-migrations`, nur für Module, die eine Liste brauchen. Führt das Modul schon eine
+  Tabelle mit einem dieser Namen, zuerst die Übernahme planen.
+- **Vergessene Passwörter von Lernenden (#677):** Die Lehrperson gibt das Zurücksetzen am Gerät mit einer Kennzahl frei, das Kind setzt das neue Passwort selbst
+  (`Accounts\StudentPasswords`). Je Klasse, ab Werk aus. **Migration:** Tag `eduksx-student-password-migrations`. **Im Modul:** Rechte `accounts.student_password_switch` und
+  `accounts.student_password_confirm`, Seiten am Gerät und für die Lehrperson, vorher die Folgenabschätzung nachführen.
+- **Geänderte Namen und Adressen aus Ident (#686):** Meldet Ident eine Änderung, zeigt der Core der Person nach der nächsten Anmeldung bisher und neu; sie übernimmt oder wählt «Später»
+  (`Accounts\ProfileRefresh`). Eine neue Adresse stellt den Zugang erst nach 7 Tagen wieder her, die bisherige erhält eine Nachricht. Nur mit `Federation\RefreshesProfile`, sonst
+  ändert sich nichts. **Migration:** Tag `eduksx-federation-migrations`. **Im Modul:** eigene Änderungen melden und vor Links zur Wiederherstellung `mayRecover()` fragen (README).
+- **Administrationsseiten, Etappe 2 (#679):** «Benutzer und Konten», «Rollenanträge», «Servicekonten» und «Einstellungen» als gemeinsame Seiten mit Schritten, ab Werk aus
+  (`eduksx.admin_pages`, README). Ein Rollenantrag nennt dort einen Grund aus fester Auswahl; er ist mit dem Entscheid gelöscht. **Migration:** Tag
+  `eduksx-role-request-migrations`.
+- **Administrationsseiten, Etappe 3 (#680):** «Sicherungen», «Mail», «Sicherheitsprotokoll», «Warteschlange» und «Laufzeit», ab Werk aus. **Im Modul, sobald «Warteschlange» an
+  ist:** wiederholbare Aufträge sowie Lösch- und Sperraufträge mit `Admin\FailedJobs` melden.
+- **Administrationsseiten, Etappe 4 (#681):** «Auskunft», «Archivangebote», «Papierkorb» und «Löschfristen», ab Werk aus. Die Auskunft prüft Identität und zweite Person, entsteht
+  nur in der Antwort und wird ohne Namen gemeldet. **Migration:** Tag `eduksx-disclosure-migrations`. **Im Modul:** Leserecht je Archivart mit `ArchiveOffers::readUsing()` melden und
+  in `RetentionItem` die Person nennen (`personId`), sonst bleiben Angebote und Datum verborgen.
+- **Rückseite ohne Konto lesen und drucken (#690):** Rechte mit `guest_entry` dürfen neu auch auf `read_class` und `print_class` enden: Angaben der abgebenden Lehrpersonen derselben
+  Klasse, je Kind. Es gelten dieselben Bedingungen wie beim Erfassen. **Im Modul:** Rechte anlegen, bestehende Freigaben beenden und neu beantragen und die Pflichten bei `GuestEntries` einhalten. Ident muss
+  zuerst denselben Core nutzen; ältere Versionen weisen diese Rechte ab.
 
 ### Geändert
-- **Rollenanträge (#678):** Offene Anträge verfallen nach 30 statt 7 Tagen, verfallene löscht der Zeitplan nach weiteren 30 Tagen (`eduksx.role_requests.expired_retention_days`).
+- **Papierkorb (#681), Bruch:** Wiederherstellen verlangt neu zusätzlich das Recht aus `eduksx.trash.restore_ability`, auch in der API. **Im Modul:** Recht mit `sensitive` in einer
+  eigenen Rolle anlegen, die keine Vorlage vergibt. Ohne diese Angabe bricht `Trash::restore()` ab, und die Systemprüfung `trash` warnt.
+- **Auskunft durch die Administration (#681), Bruch:** `PersonalData::forAdministration()` ist gesperrt, bis `eduksx.disclosure.assessed_on` das Datum der nachgeführten
+  Folgenabschätzung nennt. **Im Modul:** Folgenabschätzung nachführen, dann das Datum eintragen. Eigene Liste `eduksx.system.checks` mit `admin_pages` ergänzen.
+- **Mail-Protokoll (#680):** höchstens 90 Tage, auch wenn `eduksx.mail_log.retention_days` mehr nennt.
+- **Entschiedene Rollenanträge (#679):** Sie werden neu nach 30 Tagen gelöscht statt nach einem Jahr; `eduksx.role_requests.retention_days` ist auf 30 begrenzt. Der Nachweis bleibt im
+  Sicherheitsprotokoll.
+- **Rollenanträge (#678):** Offene Anträge verfallen nach 30 statt 7 Tagen, verfallene löscht der Zeitplan nach weiteren 30 Tagen (`eduksx.role_requests.expired_retention_days`). Mehr als 30 Tage gelten nie.
   **Im Modul:** Wer die Konfiguration veröffentlicht hat, behält den alten Wert und ändert `valid_days` selbst.
 - **Export des Plattformprotokolls (#683):** `AuditLog::platformExport()` nennt in `delete_by`, bis wann die Datei gelöscht sein muss (7 Tage). **Im Modul:** Datum beim Herunterladen anzeigen.
 
 ### Behoben
+- **Kontoverwaltung unter PostgreSQL (#696):** Sie bricht nicht mehr ab, wenn das Modul die Konten in `role_requests` oder `account_requests` als UUID führt. **Im Modul:** Eine eigene
+  Funktion `lower(uuid)` als Übergang kann weg.
 - **Tests mit Speichergrenze (#684):** Eine Endlosschleife im Mutationstest bricht jetzt selbst ab und füllt nicht mehr den Runner.
 
 ## [0.21.0] – 2027-01-01

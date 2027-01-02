@@ -18,6 +18,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
  * - Lehrpersonen zeigen nur, was {@see StudentPasskeys::classOverview()} liefert: ja oder nein (PL12).
  * - Die Rechte `accounts.student_passkey_duty` und `accounts.student_passkey_confirm` im Manifest als privilegiert nennen; das zweite
  *   nie Lernenden, Eltern oder Erziehungsberechtigten geben (PL8, PL9).
+ * - Für {@see StudentPasswords} ebenso `accounts.student_password_switch` und `accounts.student_password_confirm`; `setPassword()` prüft die
+ *   Länge nicht selbst, und im Konto steht {@see StudentPasswords::resets()} dauerhaft.
  * - Nach {@see forgetPassword()} ist {@see verifyPassword()} immer false, mit gleicher Antwortzeit.
  *
  * @experimental

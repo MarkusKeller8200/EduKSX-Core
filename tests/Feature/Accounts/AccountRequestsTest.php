@@ -458,6 +458,9 @@ final class AccountRequestsTest extends TestCase
     {
         $inviter = $this->user('1', 'inviter');
         $this->service()->invite($inviter, 'verweis@schule.example', 'reader');
+        foreach (DB::connection()->getDriverName() === 'pgsql' ? ['requested_by_id', 'decided_by_id'] : [] as $column) {
+            DB::statement("alter table account_requests alter column {$column} type uuid using {$column}::uuid");   // so legt es ein Modul an (#696)
+        }
         $this->assertSame(1, AccountRequests::forgetAccount(strtoupper($inviter->id)));
         $this->assertNull(AccountRequest::query()->sole()->requested_by_id);
     }

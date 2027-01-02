@@ -123,8 +123,11 @@ final class AccessManifest
      */
     public const GUEST_ENTRY = 'guest_entry';
 
-    /** Aktionen eines gekennzeichneten Rechts: je Kind und nur selbst Erfasstes, nie Liste, Suche, Druck oder Export (UT9 c, e). */
-    public const GUEST_ENTRY_ACTIONS = ['create', 'read_own', 'write_own', 'update_own', 'delete_own'];
+    /**
+     * Aktionen eines gekennzeichneten Rechts, immer je Kind: selbst Erfasstes (`create`, `*_own`), dazu lesen und die Rückseite drucken
+     * mit Angaben der abgebenden Lehrpersonen derselben Klasse (`*_class`, #690). Nie Liste, Suche, Sammelauftrag oder Export (UT9 c, e, i).
+     */
+    public const GUEST_ENTRY_ACTIONS = ['create', 'read_own', 'write_own', 'update_own', 'delete_own', 'read_class', 'print_class'];
 
     /** Freiwillige Liste der fachlichen Plattformrollen (E87, Architektur RO13 FP1); ohne Angabe leer. */
     public const FUNCTIONAL_PLATFORM_ROLES = 'functional_platform_roles';
@@ -508,7 +511,7 @@ final class AccessManifest
             $problems[] = "Recht «{$name}»: «guest_entry» verlangt den Geltungsbereich «".GuestEntries::SCOPE.'» (UT9 a).';
         }
         if (! in_array(self::action($name), self::GUEST_ENTRY_ACTIONS, true)) {
-            $problems[] = "Recht «{$name}»: «guest_entry» gilt je Kind und nur für selbst Erfasstes; zulässige Aktionen: ".implode(', ', self::GUEST_ENTRY_ACTIONS).' (UT9 c, e).';
+            $problems[] = "Recht «{$name}»: «guest_entry» gilt je Kind, ändern nur selbst Erfasstes; zulässige Aktionen: ".implode(', ', self::GUEST_ENTRY_ACTIONS).' (UT9 c, e).';
         }
         $entry = $definition[self::GUEST_ENTRY];
         $purpose = is_array($entry) ? ($entry['purpose'] ?? null) : null;

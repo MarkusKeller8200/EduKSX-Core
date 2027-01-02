@@ -269,7 +269,7 @@ final class PasskeySetup
         if (! $done) {
             PasskeyRequirement::deny('passkey', self::ADMINISTRATION);
         }
-        if (! $student || filter_var($account->email, FILTER_VALIDATE_EMAIL) !== false) {   // Lernende haben oft keine Adresse
+        if (ProfileRefresh::addressUsable($account->id) && (! $student || filter_var($account->email, FILTER_VALIDATE_EMAIL) !== false)) {   // Lernende haben oft keine Adresse
             PasskeyMail::dispatchTo($account->email, new PasskeyMail('added'));
         }
 
@@ -407,7 +407,7 @@ final class PasskeySetup
     /** Wurde die Adresse in den letzten 7 Tagen geändert, auch mit dem Passwort allein, geht kein Link dorthin (PP6, PP10 «bisherige Adresse»). */
     private function mailboxTrusted(PasskeyAccount $account): bool
     {
-        return ! $this->recent($account->addressChangedAt) && ! $this->recent($this->accounts->addressChangedByOtherAt($account->id));
+        return ProfileRefresh::mayRecover($account->id) && ! $this->recent($account->addressChangedAt) && ! $this->recent($this->accounts->addressChangedByOtherAt($account->id));
     }
 
     private function recent(?\DateTimeInterface $at): bool

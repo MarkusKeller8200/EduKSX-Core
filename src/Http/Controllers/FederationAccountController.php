@@ -4,6 +4,7 @@ namespace EduKSX\Core\Http\Controllers;
 
 use Carbon\CarbonImmutable;
 use EduKSX\Core\Access\IdentClaims;
+use EduKSX\Core\Accounts\ProfileRefresh;
 use EduKSX\Core\Federation\AccountOffer;
 use EduKSX\Core\Federation\AuthorizationRequest;
 use EduKSX\Core\Federation\Discovery;
@@ -44,6 +45,7 @@ final class FederationAccountController
         return self::noStore(response()->view((string) config('eduksx.federation.account_view', 'eduksx::federation-account'), [
             'notice' => $offer->notice,
             'claims' => ProfileClaims::accountClaims(),
+            'updates' => ProfileRefresh::enabled(),
             'action' => route('eduksx.federation.account.confirm'),
             'cancel' => route('eduksx.federation.account.cancel'),
             'link' => route('eduksx.federation.account.link'),

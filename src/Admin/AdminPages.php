@@ -3,9 +3,13 @@
 namespace EduKSX\Core\Admin;
 
 use Closure;
+use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
+use EduKSX\Core\Disclosure\PersonalData;
 use EduKSX\Core\Module;
+use EduKSX\Core\OrganizationContext;
+use EduKSX\Core\Trash\Trash;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
@@ -44,6 +48,10 @@ use LogicException;
  *   `/api/openapi.json` und `/api/postman.json` nur mit öffentlichen Operationen ({@see ApiDescription}). Die Kopfzeilen dieser Seiten
  *   lassen keine Anfrage an fremde Server zu; `resources/js/api-console.js` richtet beide Darstellungen sicher ein (ADS14).
  *
+ * - Die Seiten der Etappen 2 bis 4 ({@see CONTENT}, #679 bis #681) haben zusätzlich Schritte: `POST <Adresse>/<Schritt>`, Route
+ *   `eduksx.admin.<Seite>.<Schritt>`, mit frischer Bestätigung. Mit `Accept: application/json` kommt das Ergebnis als JSON, sonst führt der
+ *   Schritt auf die Seite zurück. Was nur einmal erscheint (Token, Code), steht allein in dieser Antwort, nie in der Sitzung.
+ *
  * @experimental
  */
 final class AdminPages
@@ -61,14 +69,48 @@ final class AdminPages
     public const PAGES = [
         'access' => [self::ADMINISTRATION, 'admin/zugriff'],
         'sitemap' => [self::ADMINISTRATION, 'sitemap'],
+        'accounts' => [self::ADMINISTRATION, 'admin/konten'],
+        'role_requests' => [self::ADMINISTRATION, 'admin/rollenantraege'],
+        'service_accounts' => [self::ADMINISTRATION, 'admin/servicekonten'],
+        'settings' => [self::ADMINISTRATION, 'admin/einstellungen'],
+        'disclosure' => [self::ADMINISTRATION, 'admin/auskunft'],
+        'archive' => [self::ADMINISTRATION, 'admin/archivangebote'],
+        'trash' => [self::ADMINISTRATION, 'admin/papierkorb'],
         'system' => [self::SYSTEM, 'admin/system'],
+        'backups' => [self::SYSTEM, 'admin/sicherungen'],
+        'mail' => [self::SYSTEM, 'admin/mail'],
+        'security_log' => [self::SYSTEM, 'admin/sicherheitsprotokoll'],
+        'queue' => [self::SYSTEM, 'admin/warteschlange'],
+        'retention' => [self::SYSTEM, 'admin/loeschfristen'],
         'environment' => [self::DEVELOPER, 'admin/umgebungsvariablen'],
         'schema' => [self::DEVELOPER, 'admin/datenbankschema'],
         'api' => [self::DEVELOPER, 'admin/api'],
+        'runtime' => [self::DEVELOPER, 'admin/laufzeit'],
     ];
 
     /** Seiten, die Angaben zur ganzen Instanz zeigen (ADS15). */
-    public const INSTANCE = ['system', 'environment', 'schema'];
+    public const INSTANCE = ['system', 'environment', 'schema', 'settings', 'backups', 'mail', 'queue', 'runtime'];
+
+    /**
+     * Seiten der Etappen 2 bis 4 (#679 bis #681): Klasse mit Daten und Schritten. Jede hat ihr eigenes Recht, das keine andere Seite öffnet.
+     *
+     * @var array<string, class-string<Pages\PageContent>>
+     */
+    public const CONTENT = [
+        'accounts' => Pages\AccountsPage::class,
+        'role_requests' => Pages\RoleRequestsPage::class,
+        'service_accounts' => Pages\ServiceAccountsPage::class,
+        'settings' => Pages\SettingsPage::class,
+        'disclosure' => Pages\DisclosurePage::class,
+        'archive' => Pages\ArchivePage::class,
+        'trash' => Pages\TrashPage::class,
+        'backups' => Pages\BackupsPage::class,
+        'mail' => Pages\MailPage::class,
+        'security_log' => Pages\SecurityLogPage::class,
+        'queue' => Pages\QueuePage::class,
+        'retention' => Pages\RetentionPage::class,
+        'runtime' => Pages\RuntimePage::class,
+    ];
 
     /** Seiten, die immer eine frische Bestätigung mit dem zweiten Faktor verlangen (ADS7). */
     public const STEP_UP = ['environment'];
@@ -94,7 +136,7 @@ final class AdminPages
     public static function render(string $page, array $data, Request $request, string $setting = 'view'): mixed
     {
         $view = (string) self::setting($page, $setting);
-        if ($page === 'environment' && is_callable(['Inertia\\Inertia', 'encryptHistory'])) {
+        if (($page === 'environment' || isset(self::CONTENT[$page])) && is_callable(['Inertia\\Inertia', 'encryptHistory'])) {
             call_user_func(['Inertia\\Inertia', 'encryptHistory']);   // der Verlauf im Browser speichert die Daten nur verschlüsselt (ADS10)
         }
         $data = ['page' => ['key' => $page, 'label' => self::label($page), 'group' => self::PAGES[$page][0]], ...$data];
@@ -108,15 +150,30 @@ final class AdminPages
         return array_values(array_filter(array_keys(self::PAGES), self::isEnabled(...)));
     }
 
+    /** «Auskunft» bleibt aus, bis das Modul das Datum seiner nachgeführten Folgenabschätzung nennt (E4-5). */
     public static function isEnabled(string $page): bool
     {
-        return isset(self::PAGES[$page]) && self::setting($page, 'enabled') === true;
+        return isset(self::PAGES[$page]) && self::setting($page, 'enabled') === true && ($page !== 'disclosure' || PersonalData::assessed());
     }
 
     /** Recht, das die Seite öffnet. */
     public static function ability(string $page): string
     {
-        return (string) self::setting($page, 'ability');
+        return $page === 'security_log' ? AccessAdministration::AUDIT_READ : (string) self::setting($page, 'ability');
+    }
+
+    /**
+     * Zweites Recht der Seite (`manage_ability`), z. B. zum Ändern der Verbindungen oder zum Wiederholen eines Auftrags; null, wenn sie keines kennt.
+     *
+     * @internal
+     */
+    public static function manageAbility(string $page): ?string
+    {
+        return match (true) {
+            ! isset(self::CONTENT[$page]) || ! self::CONTENT[$page]::MANAGED => null,
+            $page === 'trash' => (string) Trash::restoreAbility(),   // gilt auch ohne diese Seite (E4-8)
+            default => (string) self::setting($page, 'manage_ability'),
+        };
     }
 
     public static function label(string $page): string
@@ -164,6 +221,16 @@ final class AdminPages
         return ! Module::isProduction() || self::setting('api', 'write_in_production') === true;
     }
 
+    /**
+     * @return list<string> Schritte der Seite
+     *
+     * @internal
+     */
+    public static function steps(string $page): array
+    {
+        return isset(self::CONTENT[$page]) ? self::CONTENT[$page]::steps() : [];
+    }
+
     public static function routeName(string $page): string
     {
         return 'eduksx.admin.'.$page;
@@ -173,6 +240,26 @@ final class AdminPages
     public static function middleware(): array
     {
         return array_values(array_map(strval(...), (array) config('eduksx.admin_pages.middleware', ['web', 'auth'])));
+    }
+
+    /**
+     * Organisation, für die eine Seite Daten zeigt: die der laufenden Anfrage ({@see OrganizationContext}). Ohne sie geht es nur auf
+     * einer Instanz mit genau einer Organisation weiter; sonst antwortet die Seite mit 403.
+     *
+     * @internal
+     */
+    public static function organization(): ?string
+    {
+        $organization = OrganizationContext::current();
+        abort_if($organization === null && ! self::singleOrganization(), 403);
+
+        return $organization;
+    }
+
+    /** @internal Hat das Modul festgehalten, dass die Instanz genau eine Organisation führt (ADS15)? */
+    public static function singleOrganization(): bool
+    {
+        return config('eduksx.admin_pages.single_organization') === true;
     }
 
     /** Braucht der Aufruf eine frische Bestätigung mit dem zweiten Faktor? */
@@ -220,23 +307,36 @@ final class AdminPages
             }
         }
         $enabled = self::enabled();
+        $manifest = (array) config('eduksx.access', []);
+        $known = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
+        if (($restore = Trash::restoreAbility()) !== null) {   // auch ohne Seite: Die API prüft dasselbe Recht
+            array_push($problems, ...(isset($known[$restore]) ? self::ownRightProblems($manifest, $restore, $enabled, 'trash', 'E4-8') : ["eduksx.trash.restore_ability: «{$restore}» fehlt im Manifest (eduksx.access.abilities)."]));
+        }
         if ($enabled === []) {
             return $problems;
         }
         if (array_filter(self::middleware(), fn (string $m): bool => preg_match('/^auth(\.basic|[.:]|$)/', $m) === 1) === []) {
             $problems[] = 'eduksx.admin_pages.middleware prüft keine Anmeldung (z. B. [\'web\', \'auth\']).';
         }
-        $manifest = (array) config('eduksx.access', []);
-        $known = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
         foreach ($enabled as $page) {
             $ability = self::ability($page);
-            if ($ability === '' || ! isset($known[$ability])) {
+            if ($page === 'security_log') {
+                // Recht der Rechteverwaltung (`access.*`), nicht des Manifests: geprüft mit AccessAdmin (E3-5)
+            } elseif ($ability === '' || ! isset($known[$ability])) {
                 $problems[] = "Seite «{$page}»: Das Recht".($ability === '' ? '' : " «{$ability}»").' fehlt im Manifest (eduksx.access.abilities).';
             } elseif (in_array($page, self::INSTANCE, true) && ! self::reservedForOperator($manifest, $ability)) {
                 $problems[] = "Seite «{$page}» zeigt Angaben zur ganzen Instanz: «{$ability}» muss im Kontext platform gelten, oder das Modul bestätigt mit eduksx.admin_pages.single_organization, dass die Instanz genau eine Organisation führt.";
             }
             if ($page === 'environment' && $ability !== '') {
-                array_push($problems, ...self::ownRightProblems($manifest, $ability, $enabled));
+                array_push($problems, ...self::ownRightProblems($manifest, $ability, $enabled, 'environment', 'ADS11'));
+            }
+            if (isset(self::CONTENT[$page]) && $ability !== '') {
+                foreach ($enabled as $other) {
+                    if ($other !== $page && self::ability($other) === $ability && ! (isset(self::CONTENT[$other]) && array_search($other, $enabled, true) < array_search($page, $enabled, true))) {
+                        $problems[] = "Seite «{$page}» braucht ein eigenes Recht; «{$ability}» öffnet auch «{$other}».";
+                    }
+                }
+                array_push($problems, ...self::CONTENT[$page]::problems($ability), ...self::manageProblems($manifest, $known, $page, $enabled));
             }
             if ((string) self::setting($page, 'view') === '') {
                 $problems[] = "Seite «{$page}»: Die Ansicht (view) fehlt.";
@@ -262,19 +362,42 @@ final class AdminPages
     }
 
     /**
+     * Das zweite Recht einer Seite steht ebenfalls im Manifest und öffnet keine Seite.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  array<array-key, mixed>  $known
+     * @param  list<string>  $enabled
+     * @return list<string>
+     */
+    private static function manageProblems(array $manifest, array $known, string $page, array $enabled): array
+    {
+        $manage = self::manageAbility($page);
+
+        return match (true) {
+            $manage === null => [],
+            $manage === '' || ! isset($known[$manage]) => ["Seite «{$page}»: Das Recht für die Schritte (".($page === 'trash' ? 'eduksx.trash.restore_ability' : 'manage_ability').') fehlt im Manifest (eduksx.access.abilities).'],
+            in_array($manage, array_map(self::ability(...), $enabled), true) => ["Seite «{$page}»: «{$manage}» (manage_ability) braucht ein eigenes Recht, das keine Seite öffnet."],
+            in_array($manage, array_map(self::manageAbility(...), array_diff($enabled, [$page])), true) => ["Seite «{$page}»: «{$manage}» (manage_ability) gilt auch für eine andere Seite; jede braucht ein eigenes Recht."],
+            in_array($page, self::INSTANCE, true) && ! self::reservedForOperator($manifest, $manage) => ["Seite «{$page}»: «{$manage}» (manage_ability) muss im Kontext platform gelten, wie das Recht der Seite."],
+            default => [],
+        };
+    }
+
+    /**
      * «Umgebungsvariablen» hat ein eigenes Recht, das keine Rolle von selbst erhält (ADS11): Sonst schaltete ein Update die Seite in
-     * der Produktion still frei. Das Recht steht darum allein in seiner Modulrolle, die keine Vorlage vergibt.
+     * der Produktion still frei. Das Recht steht darum allein in seiner Modulrolle, die keine Vorlage vergibt. Dasselbe gilt für das
+     * Wiederherstellen im Papierkorb (E4-8).
      *
      * @param  array<array-key, mixed>  $manifest
      * @param  list<string>  $enabled
      * @return list<string>
      */
-    private static function ownRightProblems(array $manifest, string $ability, array $enabled): array
+    private static function ownRightProblems(array $manifest, string $ability, array $enabled, string $for, string $rule): array
     {
         $problems = [];
         foreach ($enabled as $page) {
-            if ($page !== 'environment' && self::ability($page) === $ability) {
-                $problems[] = "Seite «environment» braucht ein eigenes Recht; «{$ability}» öffnet auch «{$page}» (ADS11).";
+            if ($page !== $for && self::ability($page) === $ability) {
+                $problems[] = "Seite «{$for}» braucht ein eigenes Recht; «{$ability}» öffnet auch «{$page}» ({$rule}).";
             }
         }
         $roles = [];
@@ -282,23 +405,23 @@ final class AdminPages
             if (in_array($ability, (array) $abilities, true)) {
                 $roles[] = (string) $role;
                 if ((array) $abilities !== [$ability]) {
-                    $problems[] = "Seite «environment»: Das Recht «{$ability}» steht allein in einer eigenen Rolle, nicht zusammen mit anderen in «{$role}» (ADS11).";
+                    $problems[] = "Seite «{$for}»: Das Recht «{$ability}» steht allein in einer eigenen Rolle, nicht zusammen mit anderen in «{$role}» ({$rule}).";
                 }
             }
         }
         if (($manifest['schema'] ?? null) === null) {
             if (($manifest['abilities'][$ability]['sensitive'] ?? false) !== true) {
-                $problems[] = "Seite «environment»: «{$ability}» braucht sensitive => true, sonst hat es jeder Super-Admin von selbst (ADS11).";
+                $problems[] = "Seite «{$for}»: «{$ability}» braucht sensitive => true, sonst hat es jeder Super-Admin von selbst ({$rule}).";
             }
             foreach (is_array($manifest['roles'] ?? null) ? $manifest['roles'] : [] as $role => $abilities) {
                 if (array_intersect($roles, (array) $abilities) !== []) {
-                    $problems[] = "Seite «environment»: Die Rolle «{$role}» schliesst das Recht «{$ability}» über eine andere Rolle ein (ADS11).";
+                    $problems[] = "Seite «{$for}»: Die Rolle «{$role}» schliesst das Recht «{$ability}» über eine andere Rolle ein ({$rule}).";
                 }
             }
         }
         foreach (is_array($manifest['function_roles'] ?? null) ? $manifest['function_roles'] : [] as $function => $given) {
             if (array_intersect($roles, (array) $given) !== []) {
-                $problems[] = "Seite «environment»: Die Vorlage gibt das Recht «{$ability}» der Funktionsrolle «{$function}»; vergeben wird es nur einzeln (ADS11).";
+                $problems[] = "Seite «{$for}»: Die Vorlage gibt das Recht «{$ability}» der Funktionsrolle «{$function}»; vergeben wird es nur einzeln ({$rule}).";
             }
         }
 
@@ -317,7 +440,7 @@ final class AdminPages
     /** @param  array<array-key, mixed>  $manifest */
     private static function reservedForOperator(array $manifest, string $ability): bool
     {
-        return config('eduksx.admin_pages.single_organization') === true
+        return self::singleOrganization()
             || (($manifest['schema'] ?? null) !== null && AccessManifest::context($manifest, $ability) === 'platform');
     }
 

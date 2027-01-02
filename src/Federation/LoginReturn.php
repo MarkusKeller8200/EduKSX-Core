@@ -25,7 +25,7 @@ final class LoginReturn
 
     /**
      * @param  array<mixed>  $query
-     * @param  array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, confirm_for: ?string, chosen: bool}|null  $pending
+     * @param  array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, profile_refresh: ?string, confirm_for: ?string, chosen: bool}|null  $pending
      */
     private function __construct(
         private readonly Request $request,
@@ -113,6 +113,12 @@ final class LoginReturn
         return $this->pending !== null && $this->pending['step_up'];
     }
 
+    /** Zweite Anfrage für Name und Adresse eines bestehenden Kontos (FA9, #686)? */
+    public function isProfileRefresh(): bool
+    {
+        return ($this->pending['profile_refresh'] ?? null) !== null;
+    }
+
     /** Gab es zu `state` eine begonnene Anfrage dieser Sitzung? */
     public function isKnown(): bool
     {
@@ -122,7 +128,7 @@ final class LoginReturn
     /**
      * Angaben der Anfrage; erst nach einem erfolgreichen {@see evaluate()}.
      *
-     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, confirm_for: ?string, chosen: bool}
+     * @return array{provider: string, nonce: string, verifier: string, redirect_uri: string, at: int, step_up: bool, fresh_login: bool, link_for: ?string, organization: ?string, link_label: bool, account_offer: ?string, profile_refresh: ?string, confirm_for: ?string, chosen: bool}
      */
     public function pending(): array
     {

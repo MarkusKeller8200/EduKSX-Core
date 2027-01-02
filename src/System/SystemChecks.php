@@ -7,9 +7,11 @@ use EduKSX\Core\Access\AccessState;
 use EduKSX\Core\Access\CommandProof;
 use EduKSX\Core\Access\PlatformAudit;
 use EduKSX\Core\Access\RestRegister;
+use EduKSX\Core\Archive\ArchiveOffers;
 use EduKSX\Core\Auth\SignInEnvironment;
 use EduKSX\Core\Auth\SignInNotices;
 use EduKSX\Core\Backup\BackupHealth;
+use EduKSX\Core\Disclosure\PersonalData;
 use EduKSX\Core\Erasure\ErasureRegister;
 use EduKSX\Core\Events\EventOutbox;
 use EduKSX\Core\Events\IdentReconciliation;
@@ -40,7 +42,8 @@ use Throwable;
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
  * commands (Funktionsadresse für heikle Befehle, #555), content_policy (Inhaltsregeln des Browsers, #530, #659), rest_register (Ruheregister, #559),
- * outbox (ausgehende Ereignisse, #591), trash (Papierkorb, #657), pdf (PDF lesen, #650).
+ * outbox (ausgehende Ereignisse, #591), trash (Papierkorb, #657), admin_pages (gesperrte Auskunft, unlesbare Archivangebote, #681),
+ * pdf (PDF lesen, #650).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -53,7 +56,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox', 'pdf'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox', 'admin_pages', 'pdf'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -124,9 +127,24 @@ final class SystemChecks
         return [match (true) {
             ! Trash::validDays() => SystemCheck::warning('Daten', 'Papierkorb', "EDUKSX_TRASH_DAYS braucht eine ganze Zahl ab 1. Bis dahin gelten {$days} Tage."),
             ! RetentionRun::enabled() => SystemCheck::warning('Daten', 'Papierkorb', 'Nach der Frist wird nichts gelöscht: eduksx.retention.enabled einschalten.'),
+            Trash::restoreAbility() === null => SystemCheck::warning('Daten', 'Papierkorb', 'Niemand kann etwas wiederherstellen: eduksx.trash.restore_ability fehlt.'),
             $paused !== [] => SystemCheck::warning('Daten', 'Papierkorb', count($paused).' Arten sind im Löschlauf angehalten und bleiben nach der Frist liegen.'),
             default => SystemCheck::ok('Daten', 'Papierkorb', "Endgültig gelöscht nach {$days} Tagen."),
         }];
+    }
+
+    /** @return list<SystemCheck> was eine eingeschaltete Administrationsseite still verbirgt (#681) */
+    private static function adminPages(): array
+    {
+        $checks = [];
+        if (config('eduksx.admin_pages.pages.disclosure.enabled') === true && ! PersonalData::assessed()) {
+            $checks[] = SystemCheck::warning('Daten', 'Auskunft', 'Die Seite ist gesperrt: eduksx.disclosure.assessed_on nennt kein gültiges Datum der nachgeführten Folgenabschätzung.');
+        }
+        if (config('eduksx.admin_pages.pages.archive.enabled') === true && ($hidden = ArchiveOffers::unreadableKinds()) !== []) {
+            $checks[] = SystemCheck::warning('Daten', 'Archivangebote', 'Offene Angebote sieht niemand, weil ArchiveOffers::readUsing() fehlt für: '.implode(', ', $hidden).'.');
+        }
+
+        return $checks;
     }
 
     /** @return list<SystemCheck> ausgehende Ereignisse: nur Anzahlen */
@@ -192,6 +210,7 @@ final class SystemChecks
             'browser_permissions' => self::browserPermissions(),
             'content_policy' => self::contentPolicy(),
             'trash' => self::trash(),
+            'admin_pages' => self::adminPages(),
             'outbox' => self::outbox(),
             'pdf' => config('eduksx.pdf.enabled') !== true ? [] : [PdfText::available() ? SystemCheck::ok('Dateien', 'PDF lesen', 'pdftotext ist installiert')
                 : SystemCheck::warning('Dateien', 'PDF lesen', 'Das Programm pdftotext fehlt (Paket poppler-utils) oder lässt sich nicht starten: Text aus PDF lässt sich nicht lesen.')],

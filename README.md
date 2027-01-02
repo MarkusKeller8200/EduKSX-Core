@@ -75,12 +75,14 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | E-Mail-Versand | `eduksx.mail.routes` mit `eduksx.mail.middleware` | `eduksx-mail-connection-migrations` | Routen `eduksx.mail.*` |
 | Mail-Protokoll | `eduksx.mail_log.enabled` (Vorgabe an, schreibt nur mit Tabelle) | `eduksx-mail-migrations` | Listener; der Zeitplan `eduksx-mail-log-prune` läuft immer, damit die Löschfrist auch nach dem Ausschalten gilt |
 | Bestätigung mit zweitem Faktor | `eduksx.step_up.routes` | – | Routen `eduksx.step-up*` |
+| Auskunft auf Gesuch | `eduksx.admin_pages.pages.disclosure` | `eduksx-disclosure-migrations` | Zeitplan `eduksx-disclosure-requests` |
 | Archivangebot | `eduksx.archive_offers.enabled` | `eduksx-archive-migrations` | Zeitplan `eduksx-archive-offers` |
 | Rollenanträge | Rollen unter `eduksx.role_requests.roles` | `eduksx-role-request-migrations` | Zeitplan `eduksx-role-requests` |
 | Registrierung mit Einladung (#354) | `eduksx.auth.local`, Einstellung `auth.registration` mit Version des Datenschutzhinweises; `AccountProvisioning` binden | `eduksx-account-request-migrations` | Zeitplan `eduksx-account-requests` (stündlich, erst mit Tabelle) |
 | Benutzerverwaltung (#95) | `ManagedAccounts` binden, `EDUKSX_ACCOUNT_CONTACT` setzen | `eduksx-account-management-migrations` | Zeitplan `eduksx-account-factor-resets` (alle 10 Minuten, erst mit Tabelle) |
 | Passkey-Pflicht für lokale Konten (#424) | Benutzerverwaltung und Passkeys einrichten, `PasskeyAccounts` binden; schaltet sich danach von selbst ein, ausser mit `EDUKSX_PASSKEY_REQUIRED=false` | `eduksx-account-passkey-migrations` | Zeitplan `eduksx-passkey-requirement` (täglich 03:30, erst mit Tabelle) |
 | Passkey-Pflicht für Lernende (#424) | `StudentPasskeyAccounts` unter `PasskeyAccounts` binden; die Schule schaltet die Pflicht ein | `eduksx-student-passkey-migrations` | läuft im Zeitplan `eduksx-passkey-requirement` mit |
+| Vergessene Passwörter von Lernenden (#677) | `StudentPasskeyAccounts` unter `PasskeyAccounts` binden; die Schule schaltet je Klasse ein | `eduksx-student-password-migrations` | Zeitplan `eduksx-student-passwords` (täglich, erst mit Tabellen) |
 | Sperrstand (Rollenmodell, im Aufbau) | `eduksx.access_state.enabled`; Abgleich mit `EDUKSX_IDENT_URL` und `EDUKSX_IDENT_TOKEN` | `eduksx-access-state-migrations` | Listener für `ident.access.changed`; mit Adresse und Token die Zeitpläne `eduksx-access-state` (jede Minute) und `eduksx-access-state-full` (täglich) |
 | Zugang ohne Konto (Rollenmodell, im Aufbau) | `eduksx.guest_access.enabled` (`EDUKSX_GUEST_ACCESS`) | `eduksx-guest-access-migrations` | Zeitplan `eduksx-guest-access-prune` (täglich); Erfassung besonders schützenswerter Angaben nur mit `EDUKSX_GUEST_SENSITIVE_ENTRY` |
 | Lokale Zuweisungen (Rollenmodell, im Aufbau) | Sperrstand im lokalen Betrieb (`EDUKSX_ACCESS_STATE_LOCAL`) | `eduksx-access-assignment-migrations` (Tabellen `access_assignments`, `access_mappings`, `access_manifest_releases`, `access_custom_roles`) | Zeitplan `eduksx-assignment-review` (täglich, Überprüfung zum Schuljahreswechsel) |
@@ -90,6 +92,7 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Wiederholte Anfragen (#655) | Middleware `eduksx.idempotency` an der Route | `eduksx-idempotency-migrations` | Zeitplan `eduksx-idempotency-prune` (alle 10 Minuten, erst mit Tabelle) |
 | MCP-Server (#651) | Paket `laravel/mcp` ab 1.2, `eduksx.mcp.available`, Route mit `McpServer::route()`; danach Einstellung `mcp.enabled` | – | Einstellung `mcp.enabled` |
 | PDF lesen (#650) | Paket `poppler-utils` auf dem Server; `eduksx.pdf.enabled` für die Systemseite | – | nichts von selbst |
+| Referenzlisten (#676) | Migration installieren, Datenpaket mit `eduksx:referenzdaten` einlesen | `eduksx-reference-migrations` | nichts von selbst |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 | Passkeys (im Aufbau, #351) | Paket `web-auth/webauthn-lib` ab 5.3.18 installieren (optional, `suggest`), Herkunft unter `eduksx.auth.passkeys` | `eduksx-passkey-migrations` | nichts von selbst: das Modul ruft `Auth\Passkeys` aus eigenen Routen auf (Optionen als JSON an den Browser, Antwort zurück), setzt vor der Anmeldung die Organisation des Kontos für das Sicherheitsprotokoll (`OrganizationContext::set()` in `$active` bei `login()` und vor `verifySecondFactor()`) und löscht die Passkeys mit dem Konto (`Passkeys::forgetAccount`) |
 | Anmeldung über OIDC (im Aufbau, #216–#220) | `eduksx.federation.routes` mit Anbietern unter `eduksx.federation.providers` | `eduksx-federation-migrations` | Routen `eduksx.federation.*` unter `eduksx.federation.prefix`, Einstellungen `federation.{anbieter}.client_secret` |
@@ -469,7 +472,7 @@ Nach [docs/KONZEPT-ROLLEN.md](docs/KONZEPT-ROLLEN.md) (#148). Das bisherige Mode
 | `Access\PlatformClaim`, `Access\PlatformEntry`, `AccessCheck::decidePlatform()` | Plattformkontext (R45, E61, E62): liest den eigenen Claim `eduksx_platform` (Modulrolle, Zuweisung, Ablauf; keine Organisation, keine Geltungsbereiche) und prüft Rechte mit Kontext `platform` nur gegen ihn; `eduksx_roles` gilt dafür nie und umgekehrt. Der Sperrstand der Plattform je Modul liegt unter `AccessState::PLATFORM` (Meldung und Abgleich mit `context: platform`); ist er veraltet, werden alle Plattformrechte verweigert. Ein Plattformrecht ist mindestens `privileged` und verlangt Step-up (E65); Gäste erhalten keines (E64), Servicekonten sind vom Step-up ausgenommen. `eduksx:zugriffsstand` gleicht ihn ab, sobald das Manifest Rechte der Plattform kennt; `AccessGates::register($claimOf, $platformClaimOf)` schliesst die Gates an | Im Test |
 | `Access\AccessOrigin` | Vollständige Herkunft einer Zuweisung aus dem Claim (E53): `AccessOrigin::of($claim, $assignment)` holt sie für den Inspektor immer frisch bei Ident; `scopes()` liefert die Geltungsbereiche, auch `pupil` und `relation` (E45), und hält nur diese kurz und verschlüsselt vor (höchstens bis zum Ablauf des Tokens und der Zuweisung, getrennt nach Modul, Organisation, Akteur, Zuweisung und Konfigurationsversion; jeder Treffer wird erneut gegen den Claim geprüft). Nur für geltende, nicht gesperrte Zuweisungen des Claims und nur bei aktuellem Sperrstand; passt die Antwort nicht zum Claim (bei Gästen zur Gastsitzung) oder ist Ident nicht erreichbar, gibt es `null` und der Aufrufer verweigert. Einträge des Tokens mit `scopes_by_reference` löst `AccessCheck` hier selbst auf (F134, #561); ohne Auflösung geben sie kein Recht. Eigener Cache-Store mit `EDUKSX_ACCESS_ORIGIN_STORE` (`eduksx.access_state.origin_store`). Im lokalen Betrieb folgt die Herkunft mit Etappe 2b | Im Test |
 | `Access\GuestAccess`, `Access\GuestSession` | Zugang ohne Konto per Link und Einmalcode (R13, E38, E44, #149): `issue()` stellt einen befristeten Zugang (höchstens 90 Tage) mit Funktionsrolle, Geltungsbereichen und Grundlage aus und gibt den Link einmal zurück; `code()` liefert einen Einmalcode für einen anderen Kanal als den des Links; `requestCode($token, $channel)` bereitet ihn auf Anforderung in der laufenden Anmeldung vor, `draw($codeId)` erzeugt ihn erst im Auftrag, der ihn verschickt, damit er nie in einer Warteschlange liegt (F145 c); er geht dann auch über denselben Kanal und für höchstens 10 Minuten (E70, nur für Zugänge, die mit `$codeOnDemand` ausgestellt sind); `accessCode()` stellt stattdessen einen Zugangscode aus, der bis zur Frist mehrfach gilt und nur per Brief oder persönlich hinausgeht (E71); `redeem($token, $code)` beginnt eine Sitzung oder liefert null, ohne den Grund zu verraten; `session($sid, $org)` prüft bei jeder Anfrage Sperre, Widerruf, Ablauf und Untätigkeit; `replaceLink()` tauscht den Link, der Zugangscode aus dem Brief bleibt (F145 a); `endAccessCode()` stellt Eltern auf den Weg ohne Brief um; `typo()` meldet einen Tippfehler im Zugangscode, ohne ihn zu zählen (F145 f); `revoke()`, `revokePurpose()`, `lock()`, `unlock()`, `forget()`, `forgetOrganization()`, `purge()`, alle an die Organisation gebunden und mit `$actor` für das Protokoll. Fristen und Grenzen je Zweck stehen unter `eduksx.guest_access.purposes`, nie lockerer als die Obergrenzen. Gespeichert sind nur Hashes, keine Adresse; mit Widerruf und Ablauf fallen Funktionsrolle, Geltungsbereiche und Grundlage weg. Braucht das Sicherheitsprotokoll. Der Baustein verschickt nichts: Das Modul stellt über zwei verschiedene Empfangswege zu, begrenzt die Anfragen je Adresse, hält den Link aus Protokollen und Referrern heraus, bietet Abmelden an und ruft beim Abschluss `revokePurpose()` auf. Der Claim eines Gastes im lokalen Betrieb folgt mit Etappe 2b | Im Test |
-| `Access\GuestStep`, `Access\GuestEntries` | Zugang ohne Konto, Zusätze (#570, F145 e und h; Architektur UT9). `GuestStep` verlangt in der laufenden Sitzung nochmals einen Code: `request()`/`draw()` zum Senden oder `issue()` für Telefon und persönlich, `confirm()`, `confirmedUntil()`; gilt höchstens 15 Minuten und nur in dieser Sitzung. `GuestEntries` ist die einzige Ausnahme für besonders schützenswerte Angaben, nur für abgebende Lehrpersonen und ab Werk aus: `request()` schaltet gekennzeichnete Rechte (`guest_entry` im Manifest) für Zugänge einer Klasse ein, `confirm()` bestätigt eine zweite Person, jede Lehrperson einzeln ablehnbar, `end()` beendet sofort. Beide Personen brauchen das Recht `guest_access.sensitive_entry`. Die Prüfung verlangt genau ein Kind je Anfrage und einen frischen Code über einen zweiten Kanal. Pflicht des Moduls: nur selbst Erfasstes zeigen, keine Liste, kein Druck, kein Export | Im Test; mit echten Daten erst nach O55 |
+| `Access\GuestStep`, `Access\GuestEntries` | Zugang ohne Konto, Zusätze (#570, F145 e und h; Architektur UT9). `GuestStep` verlangt in der laufenden Sitzung nochmals einen Code: `request()`/`draw()` zum Senden oder `issue()` für Telefon und persönlich, `confirm()`, `confirmedUntil()`; gilt höchstens 15 Minuten und nur in dieser Sitzung. `GuestEntries` ist die einzige Ausnahme für besonders schützenswerte Angaben, nur für abgebende Lehrpersonen und ab Werk aus: `request()` schaltet gekennzeichnete Rechte (`guest_entry` im Manifest) für Zugänge einer Klasse ein, `confirm()` bestätigt eine zweite Person, jede Lehrperson einzeln ablehnbar, `end()` beendet sofort. Beide Personen brauchen das Recht `guest_access.sensitive_entry`. Die Prüfung verlangt genau ein Kind je Anfrage und einen frischen Code über einen zweiten Kanal. Rechte enden auf `create` oder `_own` (selbst Erfasstes), `read_class` oder `print_class` (Angaben der abgebenden Lehrpersonen derselben Klasse, #690). Pflicht des Moduls: Herkunft prüfen, keine Liste, kein Export, nie Ergänzungen der Schule oder gesperrte Angaben; gedruckt wird nur die Rückseite, ein Blatt je Kind (Einzelheiten bei `GuestEntries`) | Im Test; mit echten Daten erst nach O55 |
 | `Access\PlatformAssignments`, `LocalClaim::forPlatform()`, Befehl `eduksx:plattformbetrieb` | Plattformrollen ohne Ident (#292, E82): Betriebsrolle auf schriftlichen Auftrag, solange weniger als zwei bestehen; jede weitere Plattformrolle als Antrag mit zweiter Person, frischem zweitem Faktor, höchstens 12 Monaten und halbjährlicher Überprüfung; lokaler Claim der Plattform für `AccessGates::register()` | Im Test |
 | `Access\RoleProposals`, `Access\RoleTakeoverSource`, Befehl `eduksx:rollen-uebernehmen` | Übernahme bestehender Rollen als Vorschlag (#292, E83): nichts wird von selbst wirksam; der Organisations-Admin bestätigt und wählt den Geltungsbereich, Plattformrollen bestätigt der Plattformbetrieb mit zweiter Person. Anleitung: [docs/ANLEITUNG-ROLLENMODELL.md](docs/ANLEITUNG-ROLLENMODELL.md) | Im Test |
 | `Access\CommandRun`, `EDUKSX_COMMAND_CONTACT` | Nachweis heikler Befehle (#555, F136): Auftrag, Kürzel und zweite Person; das Ereignis nennt Befehl, Schritt, Ergebnis und Organisation, damit das Modul die Schule informiert. Schritte mit zwei Personen verlangen in der Produktion einen Mailversand, der die Meldung hinausgibt (#667). Migration in `eduksx-security-migrations` |
@@ -497,7 +500,7 @@ Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `sc
 
 **Vier-Augen-Vergabe (#49, optional):** Rollen in `role_requests.roles` nur über einen Antrag mit Auftragsreferenz und
 Bestätigung durch eine zweite berechtigte Person (nie sich selbst, nicht frisch ernannt, nicht von der antragstellenden
-Person angelegt); Verfall nach 30 Tagen, Löschung nach 1 Jahr, verfallene Anträge nach 30 Tagen (`eduksx:rollenantraege`, stündlich), jeder Schritt im
+Person angelegt); Verfall nach 30 Tagen, Löschung 30 Tage nach Entscheid oder Verfall (`eduksx:rollenantraege`, stündlich); der Grund aus fester Auswahl (`RoleRequest::REASONS`) endet mit dem Entscheid, jeder Schritt im
 Sicherheitsprotokoll und als Ereignis `RoleRequestChanged` (Mails schickt das Modul). Tabelle:
 `php artisan vendor:publish --tag=eduksx-role-request-migrations`.
 
@@ -547,6 +550,7 @@ Etappen #216 bis #220), alle Klassen `@experimental`. Das lokale Login bleibt St
 | Organisation der Anmeldung (nur Art `ident`): `Federation::start($request, 'ident', organizationId: $id)` und `startLink()` fordern sie an, die Auswahl zeigt das Modul und schickt sie per POST (Laravel merkt sich GET-Adressen in der Sitzung). Eine Instanz je Schule gibt sie im ServiceProvider fest vor: `Federation::organizationUsing(fn (): ?string => …)`; ohne gültige ID ist dann keine Anmeldung über Ident möglich, auch nicht für Personen nur mit Plattformrollen. Eine andere oder fehlende Organisation im Token scheitert mit `organization_mismatch`, vor dem Anlegen, Verknüpfen und Anmelden. Die Vorgabe gilt für neue Anmeldungen; nach dem Setzen oder Ändern beendet der Betrieb alle Sitzungen. Grenze: Personen mit Rollen in mehreren Organisationen werden abgewiesen, bis Ident die Anforderung auswerten kann (Plan OIDC AM12). In Tests: `FakeIdent::$memberships` | #439 | Im Test |
 | Konto mit Profilangaben anlegen: Setzt der Resolver zusätzlich `Federation\ProvisionsWithProfile` um, erhält er die freigegebenen Angaben und die `Federation\ModuleAssignment` (Organisation, Modulrollen, Plattformrollen), und nur wenn Ident eine geltende Zuweisung zum Modul nennt. Anlegen und Verknüpfen laufen in einer Transaktion auf der Standardverbindung. Ein eigener Abschluss (`completeUsing()`) erhält Angaben und Zuweisung als dritten und vierten Wert und reicht sie nur an `FederatedLogin::complete()` weiter | #414 | Im Test |
 | Konto erst nach einem Hinweis: Verlangt der Anbieter `ident` die Scopes `profile` und `email` nicht, setzt das Kontomodell `Federation\OffersAccount` um. `accountNotice()` liefert die Texte der Hinweisseite (`Federation\AccountNotice`) oder null, wenn kein Konto entstehen darf, z. B. weil die Installation die Organisation nicht führt. Core fordert Name und Adresse erst nach der Bestätigung an, nie die Sprache, und zeigt danach die Angaben aus `accountProfile()`. Eigene Seiten: `eduksx.federation.account_view` (`$notice`, `$claims`, `$action`, `$cancel`, `$link`) und `account_created_view` (`$profile`, `$correction`, `$continue`) oder `--tag=eduksx-views` | #489 | Im Test |
+| Geänderte Namen und Adressen nachführen: Setzt das Kontomodell `Federation\RefreshesProfile` um (`applyProfile()`, `profileCorrection()`), merkt sich Core nach `ident.user.updated` nur «Angaben prüfen» und fragt Ident nach der nächsten Anmeldung in einer zweiten Anfrage. Weicht etwas ab, zeigt `eduksx::federation-profile` bisher und neu; erst die Person übernimmt. «Später» fragt frühestens nach 7 Tagen wieder, höchstens dreimal. Kontoseite: Knopf auf `eduksx.federation.profile.start`, wenn `ProfileRefresh::available($id)`. Eine neue Adresse verlangt einen frischen Faktor, ab Rang 2 zuerst `ProfileRefresh::releaseAddress()` der Kontoverwaltung. **Im Modul:** bei jeder eigenen Änderung `ProfileRefresh::maintained($id, ['email'])` bzw. `['name']` aufrufen; vor jedem Link, der ein Konto öffnet (auch «Passwort vergessen»), `mayRecover($id)` und vor Mails mit Inhalt `addressUsable($id)` fragen; `addressChangedAt($id)` nach der Anmeldung anzeigen; Konten, die schon aus Ident stammen, einmal mit `fromIdent($id, [...])` kennzeichnen. Tabelle `identity_profile_refreshes` (`--tag=eduksx-federation-migrations`) | #686 | Im Test |
 | Nur Anmeldung: `EDUKSX_FEDERATION_LOGIN_ONLY=true`, wenn das Modul über Ident nur anmeldet und bestehende Konten verknüpft; Rollen bleiben lokal, `access_state.ident_url` bleibt leer, es entsteht nie ein Konto. Ein eigener Block `federation` ergänzt `login_only`; Ident führt die Anwendung ebenfalls als «nur Anmeldung». Ohne diesen Eintrag braucht jede Anmeldung über Ident eine Rolle für das Modul. Wechselt die Organisation bei einer Erneuerung, endet die Sitzung mit Hinweis | #487 | Im Test |
 | Abmeldung vom Anbieter (Back-Channel-Logout): `eduksx.federation.backchannel_logout` (ab Werk aus), Adresse beim Anbieter `POST {präfix}/{anbieter}/abmeldung`, Tabelle `federation_logout_marks` (`--tag=eduksx-federation-migrations`, nur HMAC-Werte, 24 Stunden). Core hängt die Prüfung an die Gruppe `web`; **andere Gruppen mit Sitzung brauchen die Middleware `eduksx.federation.session`**. Die Sitzung endet bei ihrer nächsten Anfrage, spätestens nach 24 Stunden. Kein «Angemeldet bleiben» für Anmeldungen über den Anbieter. Ein eigener Abschluss (`completeUsing()`) ruft `FederatedSessions::begin()` selbst auf. Eigene Spuren ausserhalb der Sitzung räumt das Modul mit `Federation\EndsFederatedSessions` auf. Sicherheitsprotokoll `logout.by_provider`, `logout.rejected` | #415 | Im Test |
 
@@ -798,6 +802,28 @@ $students->start($request);                                                   //
   hinzufügen» ab (`confirmation_required`).
 - **Zusammenfassung:** täglich an `studentPasskeyContact()`, nur Anzahl und Vorgangsnummern, nie Namen. `resets()` zeigt der lernenden Person, wann zurückgesetzt wurde.
 
+### Vergessene Passwörter von Lernenden
+
+`Accounts\StudentPasswords` (#677, KONZEPT-ANMELDUNG §3e PL-O4), je Klasse einschaltbar und ab Werk aus. Für Lernende **ohne** Passkey-Pflicht, die sich
+lokal anmelden: Die Lehrperson gibt das Zurücksetzen am Gerät frei, das Kind setzt das neue Passwort selbst.
+
+```php
+$passwords->enable($request, $gruppe);                          // Recht accounts.student_password_switch, frischer Faktor
+$kennzahl = $passwords->request($request, $konto?->id);         // am Gerät, auch ohne Konto eine Kennzahl
+$passwords->waiting($request);                                  // Ansicht der Lehrperson, nur eigene Klassen
+$passwords->confirm($request, $kontoId, $kennzahl);             // Recht accounts.student_password_confirm, frischer Faktor
+$passwords->status($request);                                   // am Gerät: waiting, confirmed oder expired
+$passwords->complete($request, $passwort, $wiederholung);       // dasselbe Gerät, einmal je Freigabe, mindestens 15 Zeichen
+```
+
+- **Im Modul anschliessen:** dieselbe Schnittstelle `StudentPasskeyAccounts` wie bei den Passkeys, Migration `eduksx-student-password-migrations`, beide Rechte
+  als privilegiert ins Manifest, nie für Lernende oder Eltern. Die Routen am Gerät sperren die Sitzung (`->block()`) und sind je Adresse gedrosselt. `resets()` dauerhaft im Konto der lernenden Person zeigen.
+- **Vor dem Einschalten** die Folgenabschätzung des Moduls nachführen.
+- **Geteiltes Schulgerät:** Die Schule schaltet das Speichern von Passwörtern in den verwalteten Browsern aus; die Seite sagt dem Kind, dass es nicht speichern soll.
+  Ein Attribut im Formular allein verhindert das nicht.
+- **Bleibt gleich:** zweiter Faktor, Passkeys und das bisherige Passwort, bis das Kind fertig ist. Danach enden alle Sitzungen; das Kind meldet sich normal an.
+- **Grenzen und Zusammenfassung** wie bei den Passkeys: 15 Minuten, drei falsche Kennzahlen, 10 Freigaben je Lehrperson und Tag, täglich eine Mail an die Funktionsadresse.
+
 ### AHV-Nummer prüfen
 
 Format (`756.XXXX.XXXX.XX`, Trenner Punkt, Leerzeichen oder Bindestrich) und Kontrollziffer nach EAN-13 (#119). Die
@@ -1019,6 +1045,52 @@ Navigation::groups($request);   // Menü dieser Person
 Seiten zur ganzen Instanz (`system`, `environment`, `schema`) verlangen ein Recht im Kontext `platform`. Nur wenn die Instanz genau eine Organisation führt,
 genügt mit `single_organization` ein Recht der Organisation. Tests im Modul: `assertAdminPagesConform()` und `assertSitemapComplete()`.
 
+**Seiten mit Schritten (#679, Etappen 2 bis 4):** Jede hat ihr eigenes Recht, das keine andere Seite öffnet. Schritte gehen als `POST <Adresse>/<Schritt>` (Route
+`eduksx.admin.<Seite>.<Schritt>`) und verlangen eine frische Bestätigung. Mit `Accept: application/json` kommt `{"done": true, "result": …}`, sonst führt der Schritt auf die
+Seite zurück. Was nur einmal erscheint (Token, Code), steht allein in dieser Antwort. Die Organisation nimmt der Core aus `OrganizationContext`; fehlt sie auf einer Instanz mit
+mehreren Organisationen, antwortet die Seite mit 403.
+
+| Seite | Recht | Schritte |
+| --- | --- | --- |
+| `accounts` Benutzer und Konten | `accounts.view`, dazu `accounts.lock` und `accounts.reset_factor`; braucht `ManagedAccounts` | `lock`, `unlock`, `reset`, `confirm`, `reject` |
+| `role_requests` Rollenanträge | `role_requests.request_ability` oder `confirm_ability`; braucht `RoleRequestAccounts` und die Migration für den Grund | `request`, `approve`, `reject` |
+| `service_accounts` Servicekonten | `service_accounts.ability` | `create`, `token`, `rotate`, `revoke`, `scopes`, `enable`, `disable`, `responsible`, `deputy`, `deputy-remove`, `accept` |
+| `settings` Einstellungen (ganze Instanz) | eigenes Recht des Moduls | `save`, `secret` |
+| `disclosure` Auskunft | eigenes Recht, dazu `PersonalData::authorizeUsing()`; braucht `ManagedAccounts`, `eduksx.disclosure.assessed_on`, `account_management.contact` und die Migration | `find`, `create`, `release`, `reject`, `export`, `decide` |
+| `archive` Archivangebote | eigenes Recht **und** Leserecht am Original (`ArchiveOffers::readUsing()`) | `file`, `decide` |
+| `trash` Papierkorb | eigenes Recht, dazu das Recht der Art; Wiederherstellen mit `eduksx.trash.restore_ability` | `restore` |
+| `backups` Sicherungen (ganze Instanz) | eigenes Recht des Moduls | keine; weder Download noch Dateinamen |
+| `mail` Mail (ganze Instanz) | eigenes Recht, Schritte mit `manage_ability`, Adressen maskiert nur mit `mail_recipients.read` | `create`, `update`, `default`, `activate`, `deactivate`, `delete`, `test` |
+| `security_log` Sicherheitsprotokoll | fest `access.audit.read` der Rechteverwaltung, nur im lokalen Betrieb mit `AccessAdmin`; kein `ability` nötig | `entries`, `subject`, `export` (Recht `access.audit.export`), je mit `purpose` und `case` |
+| `queue` Warteschlange (ganze Instanz) | eigenes Recht, Schritte mit `manage_ability` | `retry`, `discard` |
+| `retention` Löschfristen | eigenes Recht | keine; 1 bis 4 als «< 5», ältestes Datum nur als Monat und Jahr ab 5 Personen |
+| `runtime` Laufzeit (ganze Instanz) | eigenes Recht | keine; nie Werte der Umgebung |
+
+**Warteschlange (#680):** Das Modul meldet in `boot()`, was sich wiederholen lässt, und prüft davor Konto und Datensatz. Lösch- und Sperraufträge nennt es mit `protect()`; ohne diesen
+Aufruf lässt sich nichts verwerfen.
+
+```php
+FailedJobs::repeatable(SendInvitation::class, fn (SendInvitation $job): bool => Invitation::open()->whereKey($job->invitation)->exists());
+FailedJobs::protect([DeleteAccount::class, LockAccount::class]);   // leere Liste, wenn es keine gibt
+```
+
+**Auskunft (#681):** Ohne gültiges Datum in `eduksx.disclosure.assessed_on` gibt es weder Seite noch Route, und `PersonalData::forAdministration()` bricht ab. Ablauf:
+
+1. `create` mit Konto, Geschäftsnummer und Prüfung der Identität (`in_person` oder `call_back`). Gesuche einer Vertretung (`represented`), z. B. eines Elternteils, weist die Seite ab:
+   Sperren gegenüber der Vertretung kennt der Core nicht.
+2. `release` durch eine zweite Person, wenn das Konto ab Rang 2 geschützt ist oder die Auskunft besonders schützenswerte oder zurückgehaltene Angaben enthält. Der Abruf prüft das
+   nochmals.
+3. `export` liefert die Datei direkt in der Antwort, nur an die Person, die das Gesuch erfasst hat. Auf dem Server bleibt nichts. Zurückgehaltenes kommt nur
+   mit dem Recht dazu und getrennt (`withheld`). Die Funktionsadresse erhält eine Meldung ohne Namen.
+4. `decide` hält fest, ob und wie die Angaben nach der Prüfung herausgehen: `open`, `complete` (auch Zurückgehaltenes, nur mit dem Recht dazu) oder `refused`, dazu `handover`.
+
+Die Seite ist der vorgesehene Weg. Wer `forAdministration()` direkt aufruft, baut Prüfung der Identität, zweite Person, Entscheid und Meldung selbst.
+
+```php
+ArchiveOffers::readUsing('protocols', fn ($by, array $ids): bool => Protocol::whereKey($ids)->get()->every(fn ($p) => Gate::forUser($by)->allows('view', $p)));
+yield new RetentionItem($row->id, $row->due_on, $row->organization_id, personId: $row->pupil_id);   // ohne personId nennt «Löschfristen» kein Datum
+```
+
 ### Sicherheitsprotokoll
 
 Nach DB-Standard A7: unveränderlich und hash-verkettet (`security_events`, Migration `eduksx-security-migrations`),
@@ -1233,6 +1305,53 @@ Für den Verdacht auf gestohlene Sitzungen, nach dem Wechsel von Schlüsseln ode
 «Angemeldet bleiben» und angefangene Anmeldungen. Tokens von Servicekonten und Zugangslinks bleiben gültig, der Befehl sagt es. Eigene Sitzungen, z. B.
 am Gerät im Schulzimmer, meldet das Modul an: `AllSessions::alsoEnd($name, $label, $count, $end)`. Im Protokoll steht `system.sessions_ended` mit Anzahlen.
 
+### Referenzlisten (#676)
+
+Länder, Sprachen, Kantone, Gemeinden und Ortschaften mit PLZ als Tabellen (DB-Standard E4a). Den Inhalt liefert ein
+Datenpaket, das EduKSX-Suite baut; der Core liest es ein:
+
+```bash
+php artisan vendor:publish --tag=eduksx-reference-migrations && php artisan migrate   # einmalig
+php artisan eduksx:referenzdaten /pfad/referenzdaten-2027.01.json --sha256=<Prüfsumme>   # -v nennt die Codes
+```
+
+- Alles läuft in einer Transaktion; bei einem Fehler bleibt der alte Stand. Mehrfaches Einlesen ändert nichts, ein älteres
+  Paket als das letzte wird je Liste übergangen.
+- Geändert werden nur mitgelieferte Einträge (`entry_source = delivered`). Eigene Einträge und die Aktivierung je
+  Organisation (`reference_entry_states`) bleiben. Gelöscht wird nichts: Was im Paket fehlt, erhält als `valid_until` das Datum der Quelle.
+- Der Bericht steht je Liste in `reference_releases`, zusammen mit Quelle und Stand für die Quellenangabe.
+- `ReferenceLists::suggestions($organizationId)` nennt eigene Einträge, zu denen es inzwischen einen mitgelieferten gibt.
+  Die Schule entscheidet; das Modul setzt dann `successor_id`.
+- **Im Modul:** Eigene Einträge tragen `organization_id`, `entry_source = own` und einen eindeutigen Code mit Präfix `x-`, am
+  besten mit einer UUID. Auswahllisten zeigen nur aktive und am Stichtag gültige Einträge. Beim Löschen einer Organisation ihre eigenen Einträge und Zeilen in `reference_entry_states` mitnehmen.
+- Der Core prüft die Prüfsumme. Die Signatur des Pakets prüft der Update-Dienst vor dem Auftrag, wie bei einem Image.
+
+Format des Pakets (`eduksx-reference/1`, Version Jahr.Monat); `code` und `name` sind Pflicht, `active` (Vorgabe `true`),
+`valid_from`, `valid_until` und `successor` freiwillig:
+
+```json
+{
+  "format": "eduksx-reference/1",
+  "version": "2027.01",
+  "lists": {
+    "municipalities": {
+      "source": "Bundesamt für Statistik", "version": "Stand 1.1.2027", "published_on": "2027-01-01",
+      "entries": [{"code": "9999", "name": "Musterdorf", "canton": "ZH", "valid_until": null, "successor": null}]
+    }
+  }
+}
+```
+
+| Liste | Code | Weitere Felder |
+| --- | --- | --- |
+| `countries` | ISO-Ländercode | `nationality_name` |
+| `languages` | Sprachcode | – |
+| `cantons` | Kürzel | `country` (Pflicht) |
+| `municipalities` | BFS-Nummer | `canton` (Pflicht) |
+| `localities` | Code der Quelle | `postal_code`, `country` (Pflicht), `municipality` |
+
+Jede enthaltene Liste ist vollständig. Eine Liste, die fehlt, bleibt unverändert.
+
 ### Umzug von SQLite nach PostgreSQL (#596)
 
 ```bash
@@ -1296,9 +1415,11 @@ final class TrashedTerms extends TrashKind       // key(), label(), model(), tit
 Trash::register(new TrashedTerms);
 
 $seite = Trash::page();                          // alle Arten mit Recht, zuletzt Gelöschtes zuerst
-Trash::restore('terms', $id);                    // prüft dasselbe Recht; fehlt es, ist die Antwort 404
+Trash::restore('terms', $id);                    // verlangt dazu eduksx.trash.restore_ability; fehlt ein Recht, ist die Antwort 404
 ```
 
+- **Ansehen und Wiederherstellen getrennt (#681):** `allowed()` öffnet die Liste. Wiederherstellen darf nur die Administration, mit dem Recht aus `eduksx.trash.restore_ability`. Es ist
+  `sensitive`, steht allein in seiner Rolle, und keine Vorlage vergibt es; sonst hält der Start an. Ohne diese Angabe stellt niemand etwas wieder her.
 - Nennt die Tabelle eine Organisation, braucht das Modell `BelongsToOrganization`; sonst bricht die Abfrage ab.
 - Bei eingeschränkter Bearbeitung steht `restricted` auf true. Wiederherstellen gibt dann `processing_restricted`, endgültig gelöscht wird erst danach.
 - Ohne `eduksx.retention.enabled` löscht niemand endgültig. Die Systemprüfung `trash` weist darauf hin.

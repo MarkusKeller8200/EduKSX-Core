@@ -22,7 +22,11 @@ final class EnsureAdminPage
     {
         abort_unless(AdminPages::isEnabled($page), 404);
         $ability = AdminPages::ability($page);
-        if (AdminPages::needsStepUp($page) && AdminPages::shows($ability)) {
+        $own = isset(AdminPages::CONTENT[$page]) ? AdminPages::CONTENT[$page]::allowed($request) : null;
+        if ($own !== null) {
+            abort_unless($own, 403);
+            $response = $next($request);
+        } elseif (AdminPages::needsStepUp($page) && AdminPages::shows($ability)) {
             $response = app(EnsureRecentTwoFactor::class)->handle($request, fn (): Response => $this->open($request, $next, $ability));
         } else {
             $response = $this->open($request, $next, $ability);

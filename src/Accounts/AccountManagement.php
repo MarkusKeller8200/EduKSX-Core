@@ -666,6 +666,12 @@ final class AccountManagement
         if (! $withCode && $this->passwordFromMail($account->id)) {
             $this->deny('code', 'Das Passwort dieses Kontos wurde vor Kurzem zurückgesetzt. Zurücksetzen geht nur mit einem persönlich übergebenen Code.');
         }
+        if (! ProfileRefresh::addressUsable($account->id)) {
+            $this->deny('account', 'EduKSX-Ident bestätigt die Adresse dieses Kontos nicht mehr. Bitte zuerst eine gültige Adresse eintragen.');
+        }
+        if (! $withCode && ! ProfileRefresh::mayRecover($account->id)) {
+            $this->deny('code', 'Die Adresse dieses Kontos ist neu. Zurücksetzen geht in den ersten 7 Tagen nur mit einem persönlich übergebenen Code.');
+        }
         $token = Str::random(64);
         $code = $withCode ? RecoveryCodes::generate(1) : null;
         $this->accounts->clearSecondFactor($account->id);
@@ -752,6 +758,12 @@ final class AccountManagement
         $account = $this->accounts->account($accountId, $organizationId);
 
         return $account !== null && $this->rank($actor, $account) === AccountRank::NORMAL;
+    }
+
+    /** @internal Rang des Kontos für andere Abläufe mit zweiter Person, z. B. die Auskunft (#681) */
+    public function rankOf(ManagedAccount $account): int
+    {
+        return $this->rank(null, $account);
     }
 
     private function rank(?Authenticatable $actor, ManagedAccount $account): int
@@ -1025,7 +1037,7 @@ final class AccountManagement
      */
     private function tell(ManagedAccount $account, string $kind, int $rank): void
     {
-        $mails = [$kind => [$account->email, new AccountManagementMail($kind, account: $account->id, organization: $account->organizationId)]];
+        $mails = ProfileRefresh::addressUsable($account->id) ? [$kind => [$account->email, new AccountManagementMail($kind, account: $account->id, organization: $account->organizationId)]] : [];
         if ($rank > AccountRank::NORMAL) {
             if (self::contact() === null) {
                 self::mailFailed(null, $kind.'_notice', $account->id, $account->organizationId);

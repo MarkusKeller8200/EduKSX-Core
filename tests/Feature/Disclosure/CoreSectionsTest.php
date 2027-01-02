@@ -41,6 +41,12 @@ final class CoreSectionsTest extends TestCase
         parent::tearDown();
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['eduksx.disclosure.assessed_on' => '2026-12-31']);
+    }
+
     public function test_every_core_table_with_personal_reference_is_covered(): void
     {
         $tables = array_column(Schema::getTables(), 'name');
