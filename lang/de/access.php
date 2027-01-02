@@ -158,6 +158,7 @@ return [
     'reason_already_assigned' => 'Die Person hat diese Rolle schon, oder ein Antrag dafür ist offen.',
     'reason_combination' => 'Das verträgt sich nicht mit den anderen Rollen dieses Kontos.',
     'reason_account_unsuitable' => 'Dieses Konto kann hier keine Rolle erhalten.',
+    'reason_second_factor_missing' => 'Dieses Konto braucht zuerst einen zweiten Faktor.',
     'reason_managed_elsewhere' => 'Eine andere Stelle führt dieses Konto oder diese Organisation, zum Beispiel EduKSX-Ident. Bitte die Rolle dort vergeben.',
     'reason_paused' => 'Vergaben ruhen vorübergehend, bis der Abgleich mit EduKSX-Ident gelaufen ist.',
     'reason_other' => 'Der Schritt ist nicht möglich.',

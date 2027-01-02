@@ -158,6 +158,7 @@ return [
     'reason_already_assigned' => 'La personne a déjà ce rôle, ou une demande est en cours.',
     'reason_combination' => 'Ceci n’est pas compatible avec les autres rôles de ce compte.',
     'reason_account_unsuitable' => 'Ce compte ne peut pas recevoir de rôle ici.',
+    'reason_second_factor_missing' => 'Ce compte a d’abord besoin d’un second facteur.',
     'reason_managed_elsewhere' => 'Ce compte ou cette organisation est géré ailleurs, par exemple dans EduKSX-Ident. Veuillez y attribuer le rôle.',
     'reason_paused' => 'Les attributions sont suspendues jusqu’à la synchronisation avec EduKSX-Ident.',
     'reason_other' => 'Cette étape n’est pas possible.',

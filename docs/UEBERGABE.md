@@ -20,7 +20,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; per Kacheln von Markus vom 01.01.2027 | Erledigt |
 | 0.22.0 – Bausteine für Module und kleine Punkte | #650, #651, #655, #678, #682, #683, #684, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (02.01.2027, unten); #422 und #585 ohne Bau | Im Test |
-| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687, #690 | #676, #677, #686 und #690 freigegeben und gebaut (02.01.2027, unten); #687 noch `triage` | In Arbeit |
+| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687, #690, #698 | #676, #677, #686, #690 und #698 freigegeben und gebaut (02.01.2027, unten); ohne #698 auf `main`, sie kommen mit 0.22.0; #687 noch `triage` | In Arbeit |
 | 0.24.0 – Adminseiten | #679, #680, #681 | freigegeben und gebaut (02.01.2027, unten) | Im Test |
 
 ### Folge-Issues aus der Architektur (02.01.2027)
@@ -38,16 +38,18 @@ brauchen je eine eigene Kachel.
 | #686 | `Accounts\ProfileRefresh`, eine Migration | Im Test |
 | #696 | Fehler aus EduKSX-Registry: Konten als UUID unter PostgreSQL; die übrigen Vergleiche mit `lower()` betreffen Tabellen, die nur der Core anlegt | Im Test |
 | #690 | Rückseite ohne Konto lesen und drucken (F151), per Kachel «Ja, freigeben» | Im Test |
+| #698 | Zusatzrolle «Prüfung der eigenen Lieferung» (E133), Auftrag von Markus zu EduKSX-Registry #1031; eigener Pull Request | Im Test |
 
 | Offener Punkt | Status |
 | --- | --- |
 | Beurteilung durch die Fachperson: O64 bis O66, Fristen nach PP11 und FA9 (EduKSX-Architektur #22) | Offen |
 | Auskunft für eine Vertretung auf der Seite (F150 e): braucht Sperren gegenüber der Vertretung vom Modul | Offen |
+| Zusatzrolle (#698): Beurteilung durch die Fachperson samt Notfallzugriff (O68); Ende mit dem Abschluss der Lieferung baut EduKSX-Registry #1031 | Offen |
 | Module: «Im Modul» im CHANGELOG; Oberflächen der Seiten mit `@eduksx/ui` | Offen |
 
-#678, #682 und #683 sind mit 0.22.0 gebaut (unten); dieser Pull Request kürzt die Frist entschiedener Rollenanträge auf 30 Tage (F150 a) und ergänzt Tests.
+#678, #682 und #683 sind mit 0.22.0 gebaut (unten); Pull Request 689 (gemergt) kürzt die Frist entschiedener Rollenanträge auf 30 Tage (F150 a) und ergänzt Tests.
 
-Nummern: vergeben sind Rollenkonzept 1.80, E132, F151, Risiken bis 78, AS28, O67, PROJEKTSTAND 126. Nächste: 1.81, E133, F152, Risiko 79, AS29, O68, PROJEKTSTAND 127.
+Nummern: vergeben sind Rollenkonzept 1.81, E133, F152, Risiken bis 79, AS28, O68, PROJEKTSTAND 127. Nächste: 1.82, E134, F153, Risiko 80, AS29, O69, PROJEKTSTAND 128.
 
 ### Freigabe für 0.22.0 (02.01.2027)
 

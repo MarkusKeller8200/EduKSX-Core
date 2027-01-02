@@ -40,6 +40,8 @@ enum StepReason: string
     case Combination = 'combination';
     /** Für dieses Konto gibt es keine Rollen, etwa bei Notfallkonten. */
     case AccountUnsuitable = 'account_unsuitable';
+    /** Das Konto hat keinen zweiten Faktor, die Rolle verlangt ihn. */
+    case SecondFactorMissing = 'second_factor_missing';
     /** Eine andere Stelle führt das Konto oder die Organisation, etwa EduKSX-Ident. */
     case ManagedElsewhere = 'managed_elsewhere';
     /** Vergaben ruhen vorübergehend. */

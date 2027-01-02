@@ -88,7 +88,7 @@ final class RoleProposals
             if (! is_string($previous) || $previous === '' || strlen($previous) > 100) {
                 continue;
             }
-            if (is_string($target) && RoleCatalog::isAssignable($target)) {
+            if (is_string($target) && RoleCatalog::isAssignable($target) && ! SupplementaryRoles::is($target)) {
                 $out[$previous] = ['platform' => false, 'role' => $target];
             } elseif (is_array($target) && is_string($target['platform'] ?? null) && in_array($target['platform'], $platform, true)) {
                 $out[$previous] = ['platform' => true, 'role' => $target['platform']];

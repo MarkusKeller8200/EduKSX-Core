@@ -185,6 +185,11 @@ final class CustomRole
 
             return $problems;
         }
+        if (SupplementaryRoles::is($base)) {
+            $problems[] = 'Von einer Zusatzrolle lässt sich keine eigene Rolle ableiten (E133).';
+
+            return $problems;
+        }
         $area = RoleCatalog::area($base);
         if ($area === null) {
             $problems[] = 'Von dieser Grundrolle lässt sich keine eigene Rolle ableiten.';

@@ -158,6 +158,7 @@ return [
     'reason_already_assigned' => 'The person already has this role, or a request for it is open.',
     'reason_combination' => 'This is not compatible with the other roles of this account.',
     'reason_account_unsuitable' => 'This account cannot receive a role here.',
+    'reason_second_factor_missing' => 'This account needs a second factor first.',
     'reason_managed_elsewhere' => 'This account or organisation is managed elsewhere, for example in EduKSX-Ident. Please assign the role there.',
     'reason_paused' => 'Assignments are paused until the comparison with EduKSX-Ident has run.',
     'reason_other' => 'This step is not possible.',

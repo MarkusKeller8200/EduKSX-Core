@@ -159,6 +159,23 @@ RightsOverview::using(new AccessTexts);   // Bezeichnungen der Rollen, wie oben
 - Module, die die Schule beim Konto nicht führen (heute das Glossary), sind in Ident ausgeschlossen (VM8).
 - Vergabe und Aussetzung gehören in die Folgenabschätzung des Moduls (VM16).
 
+### Zusatzrolle «Prüfung der eigenen Lieferung» (#698, E133)
+
+Für Module mit Übertritt, deren abgebende Schulverwaltung AHV-Nummer und besondere Angaben der eigenen Lieferung prüft:
+
+```php
+Assignments::requestSupplement($grundzuweisung, 'transition.delivery_reviewer', $bis, 'uebertritt-2027', $antragstellend);
+Assignments::approve($id, $zweitePerson);
+```
+
+- Im Manifest eine eigene Modulrolle nur unter `transition.delivery_reviewer` anlegen. Ihre geschützten Rechte tragen `step_up`, `expiry_required`, `audit` und
+  `actors: ["person"]` und stehen bei keiner anderen Rolle im Bereich `transition`.
+- Rechte auf `_protected` tragen `elevated: true`, `sensitive: false`, `export` und ein Grundrecht derselben Ressource (`base_ability`, E77), das die Person ebenfalls hat,
+  etwa `delivery_lists.read`. Die Anfrage nennt dabei die betroffenen Datensätze (`records`, UUID oder ULID). Alle anderen geschützten Rechte tragen `sensitive: true` und `approval: true`. Ein vollständiges Beispiel steht in `SupplementaryRolesTest`.
+- Den zweiten Faktor meldet `Accounts\ManagedAccounts`; führt das Modul ihn anders, `SupplementaryRoles::secondFactorUsing()` setzen. Die Rolle
+  `transition.delivery_reviewer` schaltet die Schule zuerst ein (optional).
+- Die Pflichten des Moduls stehen in [KONZEPT-ROLLEN.md](KONZEPT-ROLLEN.md) bei E133. Die wichtigste: beim Abschluss der Lieferung `Assignments::revoke()` aufrufen.
+
 ### Lokale Rollen an Ident übergeben (#528, F135)
 
 Für Schulen, die neu Ident führt und deren Rollen das Modul bisher selbst geführt hat. Ab Werk aus:

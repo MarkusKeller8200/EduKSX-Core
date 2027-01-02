@@ -800,7 +800,8 @@ final class AccessState
      */
     public static function allowed(RoleClaim $claim): array
     {
-        $entries = $claim->entriesAt(self::now());
+        // Modulrollen einer Zusatzrolle zählen nur auf deren eigenem Weg (E133)
+        $entries = SupplementaryRoles::withoutDetours(ReleasedRights::manifest(), $claim->entriesAt(self::now()));
         $source = self::sourceOf($claim);
         if ($entries === [] || ! self::versionMatches($claim) || ($source === self::IDENT && self::awaiting($claim->organizationId))) {
             return [];

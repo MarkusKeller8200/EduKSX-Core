@@ -94,7 +94,7 @@ final class RoleMapping
                 if (! in_array($moduleRole, self::strings($template[$role] ?? null), true) && self::hasSystemAbility($manifest, $moduleRole)) {
                     $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» enthält ein Recht der Schutzklasse «system»; die Schule vergibt sie nicht.";
                 }
-                $reason = AccessRole::mappingProblem($manifest, $role, $moduleRole);
+                $reason = AccessRole::mappingProblem($manifest, $role, $moduleRole) ?? SupplementaryRoles::mappingProblem($manifest, CustomRole::base($role, $own), $moduleRole);
                 if ($reason !== null) {
                     $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» {$reason}.";
                 }

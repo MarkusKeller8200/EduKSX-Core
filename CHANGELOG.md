@@ -34,6 +34,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Rückseite ohne Konto lesen und drucken (#690):** Rechte mit `guest_entry` dürfen neu auch auf `read_class` und `print_class` enden: Angaben der abgebenden Lehrpersonen derselben
   Klasse, je Kind. Es gelten dieselben Bedingungen wie beim Erfassen. **Im Modul:** Rechte anlegen, bestehende Freigaben beenden und neu beantragen und die Pflichten bei `GuestEntries` einhalten. Ident muss
   zuerst denselben Core nutzen; ältere Versionen weisen diese Rechte ab.
+- **Zusatzrolle «Prüfung der eigenen Lieferung» (#698):** `transition.delivery_reviewer` gilt nur neben der Rolle der abgebenden Schulverwaltung, mit zweiter Person, zweitem Faktor
+  und Ende (`Assignments::requestSupplement()`). Sie endet mit der Grundrolle. **Im Modul:** eigene Modulrolle anlegen, beim Abschluss der Lieferung entziehen und die Pflichten bei
+  E133 einhalten (KONZEPT-ROLLEN).
 
 ### Geändert
 - **Papierkorb (#681), Bruch:** Wiederherstellen verlangt neu zusätzlich das Recht aus `eduksx.trash.restore_ability`, auch in der API. **Im Modul:** Recht mit `sensitive` in einer

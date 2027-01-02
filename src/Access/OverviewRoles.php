@@ -85,6 +85,9 @@ final class OverviewRoles
         if ($role === config('eduksx.access_platform.emergency_role') || $role === PlatformAudit::ROLE) {
             return 'die Rolle der Notfallkonten und der Kontrolle sind nicht zulässig';
         }
+        if (in_array($role, SupplementaryRoles::moduleRoles($manifest), true)) {
+            return 'die Rolle einer Zusatzrolle ist nicht zulässig (E133)';
+        }
         foreach (is_array($manifest['function_roles'] ?? null) ? $manifest['function_roles'] : [] as $functionRole => $moduleRoles) {
             $base = CustomRole::base((string) $functionRole, CustomRole::of($manifest)) ?? (string) $functionRole;
             if (is_array($moduleRoles) && in_array($role, $moduleRoles, true) && Str::startsWith($base, 'governance.')) {

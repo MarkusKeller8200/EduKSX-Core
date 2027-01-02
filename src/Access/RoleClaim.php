@@ -25,6 +25,7 @@ use Exception;
  * - Modul: nur Einträge des eigenen Moduls (E22)
  * - Geltungsbereiche `pupil` und `relation` stehen nie im Token (E45)
  * - Trägt das Token auch `eduksx_platform`, nennen beide Claims dieselbe Art des Akteurs (F10)
+ * - Zusatzrollen ({@see SupplementaryRoles}) nur im lokalen Claim einer Person, nie aus Ident (E133)
  * - Quellrolle mit gültigem Schlüssel (R20); abgelaufene Einträge zählen nicht (Ablauf exklusiv)
  *
  * - Im Modul vergebene Rollen (`origin` = `module`, #509): ohne Quellrolle, nie geerbt oder delegiert, nur für Personen
@@ -161,6 +162,10 @@ final readonly class RoleClaim
             }
             if ($origin !== ClaimEntry::MODULE && RoleCatalog::keyProblems($entry['source_role'] ?? '') !== []) {
                 $reasons[] = "Zuweisung «{$entry['assignment']}»: Quellrolle «".($entry['source_role'] ?? '').'» ist kein gültiger Schlüssel (R20).';
+            }
+            $sourceRole = $entry['source_role'] ?? null;
+            if (SupplementaryRoles::is($sourceRole) && (($data['iss'] ?? null) !== LocalClaim::ISSUER || $roles['actor'] !== self::PERSON)) {
+                $reasons[] = "Zuweisung «{$entry['assignment']}»: Die Zusatzrolle «{$sourceRole}» gilt nur als lokale Zuweisung an eine Person, nie aus Ident (E133).";
             }
             try {
                 $validUntil = isset($entry['valid_until']) ? new DateTimeImmutable($entry['valid_until']) : null;

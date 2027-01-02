@@ -83,7 +83,7 @@ final class LocalClaim
     {
         self::assertLocal();
         $entries = [];
-        if ($functionRole !== null && RoleCatalog::keyProblems($functionRole) === []) {
+        if ($functionRole !== null && ! SupplementaryRoles::is($functionRole) && RoleCatalog::keyProblems($functionRole) === []) {
             $guest = new Assignment(Assignment::PERSON, $sessionId, $organizationId, $functionRole, [], $scopes, new DateTimeImmutable('@0'), $expiresAt);
             $entries = self::entries($accessId, $guest, ...self::lineage($organizationId));
         }

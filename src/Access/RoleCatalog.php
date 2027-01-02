@@ -5,8 +5,8 @@ namespace EduKSX\Core\Access;
 use InvalidArgumentException;
 
 /**
- * Katalog der Funktionsrollen (docs/KONZEPT-ROLLEN.md «Rollenkatalog», Etappe 2a, #148): 101 Einträge – die Wurzel
- * `person`, die Gruppe `staff`, 15 Bereiche und 84 zuweisbare Grundrollen, davon 30 optional. Der Schlüssel einer
+ * Katalog der Funktionsrollen (docs/KONZEPT-ROLLEN.md «Rollenkatalog», Etappe 2a, #148): 102 Einträge – die Wurzel
+ * `person`, die Gruppe `staff`, 15 Bereiche und 85 zuweisbare Grundrollen, davon 31 optional. Der Schlüssel einer
  * Grundrolle ändert sich nie (S1–S10, R20); den Anzeigenamen kann jede Schule anpassen.
  *
  *     RoleCatalog::isAssignable('pedagogy.class_teacher');   // true
@@ -24,7 +24,7 @@ use InvalidArgumentException;
 final class RoleCatalog
 {
     /** Version des Katalogs (R11): steigt mit jeder Änderung an Schlüsseln, Eltern oder Merkmalen. */
-    public const VERSION = 1;
+    public const VERSION = 2;
 
     public const ROOT = 'root';
 
@@ -91,6 +91,7 @@ final class RoleCatalog
         'transition' => ['Übertritt', 'person', self::AREA, false],
         'transition.administration' => ['Abgebende Schulverwaltung', 'transition', self::ROLE, true],
         'transition.administration_head' => ['Leitung abgebende Schulverwaltung', 'transition.administration', self::ROLE, true],
+        'transition.delivery_reviewer' => ['Prüfung der eigenen Lieferung', 'transition', self::ROLE, true],
         'transition.principal' => ['Abgebende Schulleitung', 'transition', self::ROLE, true],
         'transition.teacher' => ['Abgebende Lehrperson', 'transition', self::ROLE, true],
         'leadership' => ['Gesamtleitung', 'staff', self::AREA, false],
