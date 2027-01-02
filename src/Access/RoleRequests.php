@@ -26,7 +26,10 @@ use Illuminate\Validation\ValidationException;
  * 3. Beim Bestätigen in einer Transaktion neu gelesen und gesperrt: Antrag offen, Zielperson aktiv mit unveränderter
  *    Rolle, antragstellende Person aktiv und weiterhin mit `request_ability`.
  * 4. Verfall nach `valid_days` (30, höchstens 30; #678) bzw. sobald die antragstellende Person gesperrt wird oder das Recht verliert
- *    (`expireRequestedBy`); entschiedene Anträge werden nach `retention_days` (365), verfallene nach 30 Tagen gelöscht (`prune`).
+ *    (`expireRequestedBy`); entschiedene und verfallene Anträge
+ *    werden nach `retention_days` (30, höchstens 30) gelöscht (`prune`).
+ * 5. Der Grund kommt aus der festen Auswahl {@see RoleRequest::REASONS} (#679, Adminseiten E2-2). Er steht weder im Sicherheitsprotokoll
+ *    noch in der Historie und ist mit dem Entscheid oder Verfall gelöscht.
  *
  * Jeder Schritt steht im Sicherheitsprotokoll (nur IDs, Rolle, Auftragsreferenz) und löst RoleRequestChanged aus.
  * Fehler kommen als ValidationException mit deutscher Meldung (Feld `role`, `mandate_reference` oder `request`).
@@ -64,8 +67,11 @@ final class RoleRequests
         return min(Assignments::REQUEST_DAYS, max(1, (int) config('eduksx.role_requests.valid_days', Assignments::REQUEST_DAYS)));
     }
 
-    public function request(Authenticatable $actor, Authenticatable $target, string $role, string $reference): RoleRequest
+    public function request(Authenticatable $actor, Authenticatable $target, string $role, string $reference, ?string $reason = null): RoleRequest
     {
+        if ($reason !== null && (! in_array($reason, RoleRequest::REASONS, true) || ! RoleRequest::keepsReason())) {
+            $this->deny('reason', (string) __('eduksx::admin.reason_missing'));
+        }
         if (! self::requiresRequest($role)) {
             $this->deny('role', 'Für diese Rolle ist kein Antrag vorgesehen.');
         }
@@ -103,7 +109,10 @@ final class RoleRequests
         ]);
         try {
             // eigene (Teil-)Transaktion: ein Fehler am Index bricht unter PostgreSQL keine äussere Transaktion ab
-            DB::transaction(fn (): bool => $request->save());
+            DB::transaction(function () use ($request, $reason): void {
+                $request->save();
+                $request->keepReason($reason);
+            });
         } catch (UniqueConstraintViolationException) {
             $this->deny('role', 'Für dieses Konto ist bereits ein Antrag offen.');
         }
@@ -139,6 +148,7 @@ final class RoleRequests
 
                 $previous = $this->accounts->role($target);
                 $this->accounts->assignRole($target, $locked->requested_role);
+                $locked->keepReason(null);
                 $locked->forceFill(['status' => 'approved', 'decided_by_id' => $this->id($actor), 'decided_at' => now()])->save();
                 $this->log('roles.approved', $locked, $actor, [
                     'user_id' => $locked->target_user_id, 'role_request_id' => $locked->id, 'requested_by_id' => $locked->requested_by_id,
@@ -166,6 +176,7 @@ final class RoleRequests
                 $locked = $this->lockOpen($request);
                 $this->assertDecider($actor, $locked, allowRequester: true);
                 $withdrawn = $locked->requested_by_id !== null && $this->id($actor) === $locked->requested_by_id;
+                $locked->keepReason(null);
                 $locked->forceFill([
                     'status' => 'rejected',
                     'decided_by_id' => $withdrawn ? null : $this->id($actor),
@@ -206,15 +217,12 @@ final class RoleRequests
         return $this->expire(RoleRequest::query()->where('status', 'pending')->where('expires_at', '<=', now())->get()->all(), 'overdue');
     }
 
-    /** Entschiedene Anträge nach der Frist löschen (Vorgabe 1 Jahr, wie Sicherheitsprotokoll), verfallene nach höchstens 30 Tagen (#678). */
+    /** Entschiedene und verfallene Anträge nach höchstens 30 Tagen löschen (#678, #679); der Nachweis bleibt im Sicherheitsprotokoll. */
     public static function prune(?int $days = null): int
     {
-        $days ??= (int) config('eduksx.role_requests.retention_days', 365);
+        $days = min(Assignments::REQUEST_DAYS, max(1, $days ?? (int) config('eduksx.role_requests.retention_days', Assignments::REQUEST_DAYS)));
 
-        $days = max(1, $days);
-
-        return RoleRequest::query()->whereIn('status', ['approved', 'rejected'])->where('decided_at', '<', now()->subDays($days))->delete()
-            + RoleRequest::query()->where('status', 'expired')->where('decided_at', '<', now()->subDays(min($days, Assignments::REQUEST_DAYS)))->delete();
+        return RoleRequest::query()->whereIn('status', ['approved', 'rejected', 'expired'])->where('decided_at', '<', now()->subDays($days))->delete();
     }
 
     /**
@@ -239,7 +247,10 @@ final class RoleRequests
     private function expire(array $requests, string $reason): int
     {
         foreach ($requests as $request) {
-            $request->forceFill(['status' => 'expired', 'decided_at' => now()])->save();
+            DB::transaction(function () use ($request): void {
+                $request->keepReason(null);
+                $request->forceFill(['status' => 'expired', 'decided_at' => now()])->save();
+            });
             $this->log('roles.request_expired', $request, null, [
                 'user_id' => $request->target_user_id, 'role_request_id' => $request->id, 'reason' => $reason,
             ]);

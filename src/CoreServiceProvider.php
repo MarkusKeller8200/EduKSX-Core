@@ -123,6 +123,7 @@ use EduKSX\Core\Http\Controllers\AccessProposalsController;
 use EduKSX\Core\Http\Controllers\AccessReviewsController;
 use EduKSX\Core\Http\Controllers\AccessRolesController;
 use EduKSX\Core\Http\Controllers\AdminPagesController;
+use EduKSX\Core\Http\Controllers\AdminPageStepsController;
 use EduKSX\Core\Http\Controllers\BackChannelLogoutController;
 use EduKSX\Core\Http\Controllers\BackupController;
 use EduKSX\Core\Http\Controllers\FederationAccountController;
@@ -818,8 +819,14 @@ final class CoreServiceProvider extends ServiceProvider
         if (AdminPages::enabled() !== []) {
             Route::middleware(AdminPages::middleware())->group(function (): void {
                 foreach (AdminPages::enabled() as $page) {
-                    Route::get(AdminPages::path($page), [AdminPagesController::class, $page])
-                        ->middleware(['eduksx.throttle:eduksx-admin-'.$page.',60', 'eduksx.admin-page:'.$page, ...($page === 'api' ? ['eduksx.api-console'] : [])])->name(AdminPages::routeName($page));
+                    $steps = AdminPages::steps($page);
+                    if ($steps !== []) {
+                        Route::post(AdminPages::path($page).'/{step}', [AdminPageStepsController::class, 'step'])->whereIn('step', $steps)->defaults('page', $page)
+                            ->middleware(['eduksx.throttle:eduksx-admin-'.str_replace('_', '-', $page).'-step,30', 'eduksx.admin-page:'.$page, 'eduksx.step-up'])->name(AdminPages::routeName($page).'.step');
+                    }
+                    $content = isset(AdminPages::CONTENT[$page]);
+                    Route::get(AdminPages::path($page), $content ? [AdminPageStepsController::class, 'show'] : [AdminPagesController::class, $page])->defaults('page', $page)
+                        ->middleware(['eduksx.throttle:eduksx-admin-'.str_replace('_', '-', $page).',60', 'eduksx.admin-page:'.$page, ...($page === 'api' ? ['eduksx.api-console'] : [])])->name(AdminPages::routeName($page));
                 }
                 if (AdminPages::isEnabled('api')) {
                     Route::prefix(AdminPages::path('api'))->name('eduksx.admin.api.')->middleware(['eduksx.throttle:eduksx-admin-api,60', 'eduksx.admin-page:api'])->group(function (): void {

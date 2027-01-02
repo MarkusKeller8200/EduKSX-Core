@@ -104,7 +104,7 @@ final class CoreSections
                 fields: ['organization_id', 'role', 'previous_role', 'state', 'reference', 'created_at', 'expires_at', 'decided_at', 'updated_at'],
                 omitted: ['assignment_id' => self::TECHNICAL, ...array_fill_keys(['decided_by_id', 'created_by_id', 'updated_by_id'], self::OTHERS)]),
             new DisclosureSection('role_requests', 'Anträge auf eine Rolle', 'role_requests', ['target_user_id'],
-                fields: ['organization_id', 'requested_role', 'previous_role', 'mandate_reference', 'status', 'requested_by_id', 'decided_by_id', 'decided_at', 'created_at', 'updated_at', 'expires_at']),
+                fields: ['organization_id', 'requested_role', 'previous_role', 'mandate_reference', 'reason', 'status', 'requested_by_id', 'decided_by_id', 'decided_at', 'created_at', 'updated_at', 'expires_at']),
             new DisclosureSection('emergency_grants', 'Notfallzugriffe dieses Kontos', 'access_emergency_grants', ['subject'],
                 fields: ['organization_id', 'abilities', 'cause', 'reference', 'started_at', 'ends_at', 'ended_at', 'end_kind', 'review_due_on', 'reviewed_at', 'reviewed_by_id', 'review_result', 'escalated_at', 'created_at', 'updated_at'],
                 omitted: ['created_by_id' => self::TECHNICAL, 'updated_by_id' => self::TECHNICAL],

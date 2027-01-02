@@ -317,6 +317,7 @@ final class DataClasses
             'requested_role' => DataClass::Internal,
             'previous_role' => DataClass::Internal,
             'mandate_reference' => DataClass::Internal,   // Geschäftsnummer, keine Namen
+            'reason' => DataClass::Personal,   // nie in der Historie
             'requested_by_id' => DataClass::Internal,
             'status' => DataClass::Internal,
             'decided_by_id' => DataClass::Internal,

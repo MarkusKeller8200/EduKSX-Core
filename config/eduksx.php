@@ -91,7 +91,7 @@ return [
         'confirm_ability' => null,              // Recht zum Bestätigen/Ablehnen, z. B. 'roles.confirm'
         'valid_days' => 30,                     // höchstens 30; verfallene Anträge werden nach 30 Tagen gelöscht (#678)
         'approver_role_days' => 7,              // wer die eigene Rolle erst so kurz hat, bestätigt nicht
-        'retention_days' => 365,
+        'retention_days' => 30,                 // entschiedene und verfallene Anträge, höchstens 30 (#679)
         'table' => 'role_requests',
     ],
 

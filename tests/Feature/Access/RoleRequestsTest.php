@@ -200,8 +200,8 @@ final class RoleRequestsTest extends TestCase
         $this->assertSame(0, RoleRequest::query()->count());
     }
 
-    /** #678: Ab Werk 30 Tage, nie länger; verfallene Anträge verschwinden nach 30 Tagen, entschiedene erst nach der Frist. */
-    public function test_frist_30_tage_und_verfallene_frueher_geloescht(): void
+    /** #678: Ab Werk 30 Tage, nie länger; entschiedene und verfallene Anträge verschwinden nach 30 Tagen, auch bei längerer Einstellung (#679). */
+    public function test_frist_30_tage_und_loeschung_nach_30_tagen(): void
     {
         config(['eduksx.role_requests.valid_days' => 90]);
         $this->assertSame(30, RoleRequests::validDays());
@@ -217,9 +217,10 @@ final class RoleRequestsTest extends TestCase
         $this->travel(30)->days();
         $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
         $this->assertSame('expired', $open->fresh()?->status);
+        $this->assertSame('rejected', $rejected->fresh()?->status);
         $this->travel(31)->days();
         $this->artisan('eduksx:rollenantraege', ['--prune' => true])->assertSuccessful();
-        $this->assertSame([$rejected->id], RoleRequest::query()->pluck('id')->all());
+        $this->assertSame(0, RoleRequest::query()->count());
     }
 
     public function test_sperre_des_moduls_zum_beispiel_testmodus(): void

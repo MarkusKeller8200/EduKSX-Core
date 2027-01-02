@@ -317,11 +317,12 @@ final class CoreDescriptions
             'requested_role' => ['Beantragte Rolle', 'Rollenname des Moduls'],
             'previous_role' => ['Bisherige Rolle', 'Rolle beim Antrag'],
             'mandate_reference' => ['Auftragsreferenz', 'Geschäfts- oder Beschlussnummer, keine Namen'],
+            'reason' => ['Grund', 'aus fester Auswahl, nur bis zum Entscheid oder Verfall', ['deputy' => 'Stellvertretung', 'new_function' => 'neue Funktion', 'entry' => 'Eintritt', 'handover' => 'Übernahme einer Aufgabe', 'temporary' => 'befristete Aufgabe']],
             'requested_by_id' => ['Beantragt von', 'Verweis auf das Konto'],
             'status' => ['Status', 'Ablauf des Antrags', ['pending' => 'offen', 'approved' => 'bestätigt', 'rejected' => 'abgelehnt', 'expired' => 'verfallen']],
             'decided_by_id' => ['Entschieden von', 'Verweis auf das Konto der zweiten Person'],
             'decided_at' => ['Entschieden am', 'Zeitpunkt des Entscheids'],
-            'expires_at' => ['Verfällt am', 'nach 7 Tagen ohne Entscheid'],
+            'expires_at' => ['Verfällt am', 'nach 30 Tagen ohne Entscheid'],
         ],
         'account_factor_resets' => [
             'account_id' => ['Betroffenes Konto', 'Verweis auf das Konto'],

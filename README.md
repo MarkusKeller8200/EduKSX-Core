@@ -493,7 +493,7 @@ Module setzen `schema` produktiv erst, wenn Etappe 2a abgeschlossen ist: Mit `sc
 
 **Vier-Augen-Vergabe (#49, optional):** Rollen in `role_requests.roles` nur über einen Antrag mit Auftragsreferenz und
 Bestätigung durch eine zweite berechtigte Person (nie sich selbst, nicht frisch ernannt, nicht von der antragstellenden
-Person angelegt); Verfall nach 30 Tagen, Löschung 1 Jahr nach dem Entscheid bzw. 30 Tage nach dem Verfall (`eduksx:rollenantraege`, stündlich), jeder Schritt im
+Person angelegt); Verfall nach 30 Tagen, Löschung 30 Tage nach Entscheid oder Verfall (`eduksx:rollenantraege`, stündlich); der Grund aus fester Auswahl (`RoleRequest::REASONS`) endet mit dem Entscheid, jeder Schritt im
 Sicherheitsprotokoll und als Ereignis `RoleRequestChanged` (Mails schickt das Modul). Tabelle:
 `php artisan vendor:publish --tag=eduksx-role-request-migrations`.
 
@@ -979,6 +979,18 @@ Navigation::groups($request);   // Menü dieser Person
 
 Seiten zur ganzen Instanz (`system`, `environment`, `schema`) verlangen ein Recht im Kontext `platform`. Nur wenn die Instanz genau eine Organisation führt,
 genügt mit `single_organization` ein Recht der Organisation. Tests im Modul: `assertAdminPagesConform()` und `assertSitemapComplete()`.
+
+**Seiten mit Schritten (#679, Etappen 2 bis 4):** Jede hat ihr eigenes Recht, das keine andere Seite öffnet. Schritte gehen als `POST <Adresse>/<Schritt>` (Route
+`eduksx.admin.<Seite>.step`) und verlangen eine frische Bestätigung. Mit `Accept: application/json` kommt `{"done": true, "result": …}`, sonst führt der Schritt auf die
+Seite zurück. Was nur einmal erscheint (Token, Code), steht allein in dieser Antwort. Die Organisation nimmt der Core aus `OrganizationContext`; fehlt sie auf einer Instanz mit
+mehreren Organisationen, antwortet die Seite mit 403.
+
+| Seite | Recht | Schritte |
+| --- | --- | --- |
+| `accounts` Benutzer und Konten | `accounts.view`, dazu `accounts.lock` und `accounts.reset_factor`; braucht `ManagedAccounts` | `lock`, `unlock`, `reset`, `confirm`, `reject` |
+| `role_requests` Rollenanträge | `role_requests.request_ability` oder `confirm_ability`; braucht `RoleRequestAccounts` und die Migration für den Grund | `request`, `approve`, `reject` |
+| `service_accounts` Servicekonten | `service_accounts.ability` | `create`, `token`, `rotate`, `revoke`, `scopes`, `enable`, `disable`, `responsible`, `deputy`, `deputy-remove`, `accept` |
+| `settings` Einstellungen (ganze Instanz) | eigenes Recht des Moduls | `save`, `secret` |
 
 ### Sicherheitsprotokoll
 

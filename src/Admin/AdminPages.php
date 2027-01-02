@@ -6,6 +6,7 @@ use Closure;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Module;
+use EduKSX\Core\OrganizationContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use LogicException;
@@ -44,6 +45,10 @@ use LogicException;
  *   `/api/openapi.json` und `/api/postman.json` nur mit öffentlichen Operationen ({@see ApiDescription}). Die Kopfzeilen dieser Seiten
  *   lassen keine Anfrage an fremde Server zu; `resources/js/api-console.js` richtet beide Darstellungen sicher ein (ADS14).
  *
+ * - Die Seiten der Etappen 2 bis 4 ({@see CONTENT}, #679 bis #681) haben zusätzlich Schritte: `POST <Adresse>/<Schritt>`, Route
+ *   `eduksx.admin.<Seite>.step`, mit frischer Bestätigung. Mit `Accept: application/json` kommt das Ergebnis als JSON, sonst führt der
+ *   Schritt auf die Seite zurück. Was nur einmal erscheint (Token, Code), steht allein in dieser Antwort, nie in der Sitzung.
+ *
  * @experimental
  */
 final class AdminPages
@@ -61,6 +66,10 @@ final class AdminPages
     public const PAGES = [
         'access' => [self::ADMINISTRATION, 'admin/zugriff'],
         'sitemap' => [self::ADMINISTRATION, 'sitemap'],
+        'accounts' => [self::ADMINISTRATION, 'admin/konten'],
+        'role_requests' => [self::ADMINISTRATION, 'admin/rollenantraege'],
+        'service_accounts' => [self::ADMINISTRATION, 'admin/servicekonten'],
+        'settings' => [self::ADMINISTRATION, 'admin/einstellungen'],
         'system' => [self::SYSTEM, 'admin/system'],
         'environment' => [self::DEVELOPER, 'admin/umgebungsvariablen'],
         'schema' => [self::DEVELOPER, 'admin/datenbankschema'],
@@ -68,7 +77,19 @@ final class AdminPages
     ];
 
     /** Seiten, die Angaben zur ganzen Instanz zeigen (ADS15). */
-    public const INSTANCE = ['system', 'environment', 'schema'];
+    public const INSTANCE = ['system', 'environment', 'schema', 'settings'];
+
+    /**
+     * Seiten der Etappen 2 bis 4 (#679 bis #681): Klasse mit Daten und Schritten. Jede hat ihr eigenes Recht, das keine andere Seite öffnet.
+     *
+     * @var array<string, class-string<Pages\PageContent>>
+     */
+    public const CONTENT = [
+        'accounts' => Pages\AccountsPage::class,
+        'role_requests' => Pages\RoleRequestsPage::class,
+        'service_accounts' => Pages\ServiceAccountsPage::class,
+        'settings' => Pages\SettingsPage::class,
+    ];
 
     /** Seiten, die immer eine frische Bestätigung mit dem zweiten Faktor verlangen (ADS7). */
     public const STEP_UP = ['environment'];
@@ -164,6 +185,16 @@ final class AdminPages
         return ! Module::isProduction() || self::setting('api', 'write_in_production') === true;
     }
 
+    /**
+     * @return list<string> Schritte der Seite
+     *
+     * @internal
+     */
+    public static function steps(string $page): array
+    {
+        return isset(self::CONTENT[$page]) ? self::CONTENT[$page]::steps() : [];
+    }
+
     public static function routeName(string $page): string
     {
         return 'eduksx.admin.'.$page;
@@ -173,6 +204,26 @@ final class AdminPages
     public static function middleware(): array
     {
         return array_values(array_map(strval(...), (array) config('eduksx.admin_pages.middleware', ['web', 'auth'])));
+    }
+
+    /**
+     * Organisation, für die eine Seite Daten zeigt: die der laufenden Anfrage ({@see OrganizationContext}). Ohne sie geht es nur auf
+     * einer Instanz mit genau einer Organisation weiter; sonst antwortet die Seite mit 403.
+     *
+     * @internal
+     */
+    public static function organization(): ?string
+    {
+        $organization = OrganizationContext::current();
+        abort_if($organization === null && ! self::singleOrganization(), 403);
+
+        return $organization;
+    }
+
+    /** @internal Hat das Modul festgehalten, dass die Instanz genau eine Organisation führt (ADS15)? */
+    public static function singleOrganization(): bool
+    {
+        return config('eduksx.admin_pages.single_organization') === true;
     }
 
     /** Braucht der Aufruf eine frische Bestätigung mit dem zweiten Faktor? */
@@ -237,6 +288,14 @@ final class AdminPages
             }
             if ($page === 'environment' && $ability !== '') {
                 array_push($problems, ...self::ownRightProblems($manifest, $ability, $enabled));
+            }
+            if (isset(self::CONTENT[$page]) && $ability !== '') {
+                foreach ($enabled as $other) {
+                    if ($other !== $page && self::ability($other) === $ability && ! (isset(self::CONTENT[$other]) && array_search($other, $enabled, true) < array_search($page, $enabled, true))) {
+                        $problems[] = "Seite «{$page}» braucht ein eigenes Recht; «{$ability}» öffnet auch «{$other}».";
+                    }
+                }
+                array_push($problems, ...self::CONTENT[$page]::problems($ability));
             }
             if ((string) self::setting($page, 'view') === '') {
                 $problems[] = "Seite «{$page}»: Die Ansicht (view) fehlt.";
@@ -317,7 +376,7 @@ final class AdminPages
     /** @param  array<array-key, mixed>  $manifest */
     private static function reservedForOperator(array $manifest, string $ability): bool
     {
-        return config('eduksx.admin_pages.single_organization') === true
+        return self::singleOrganization()
             || (($manifest['schema'] ?? null) !== null && AccessManifest::context($manifest, $ability) === 'platform');
     }
 

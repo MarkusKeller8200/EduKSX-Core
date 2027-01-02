@@ -17,8 +17,13 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Geänderte Namen und Adressen aus Ident (#686):** Meldet Ident eine Änderung, zeigt der Core der Person nach der nächsten Anmeldung bisher und neu; sie übernimmt oder wählt «Später»
   (`Federation\ProfileRefresh`). Eine neue Adresse stellt den Zugang erst nach 7 Tagen wieder her, die bisherige erhält eine Nachricht. Nur mit `Federation\RefreshesProfile`, sonst
   ändert sich nichts. **Migration:** Tag `eduksx-federation-migrations`. **Im Modul:** eigene Änderungen melden und vor Links zur Wiederherstellung `mayRecover()` fragen (README).
+- **Administrationsseiten, Etappe 2 (#679):** «Benutzer und Konten», «Rollenanträge», «Servicekonten» und «Einstellungen» als gemeinsame Seiten mit Schritten, ab Werk aus
+  (`eduksx.admin_pages`, README). Ein Rollenantrag nennt dort einen Grund aus fester Auswahl; er ist mit dem Entscheid gelöscht. **Migration:** Tag
+  `eduksx-role-request-migrations`.
 
 ### Geändert
+- **Entschiedene Rollenanträge (#679):** Sie werden neu nach 30 Tagen gelöscht statt nach einem Jahr; `eduksx.role_requests.retention_days` ist auf 30 begrenzt. Der Nachweis bleibt im
+  Sicherheitsprotokoll.
 - **Offene Anträge verfallen (#678):** Ein Antrag auf eine Rolle gilt 30 Tage, danach lässt er sich nicht mehr bestätigen; 30 Tage später wird er gelöscht. Der Nachweis bleibt im
   Sicherheitsprotokoll. `eduksx.role_requests.valid_days` steht neu auf 30 statt 7 und ist auf 30 begrenzt. Beim ersten täglichen Lauf verfallen auch ältere offene Anträge.
 
