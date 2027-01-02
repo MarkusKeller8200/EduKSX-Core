@@ -25,8 +25,9 @@ use Illuminate\Validation\ValidationException;
  *    antragstellenden Person angelegt wurde. Zurückziehen darf auch die antragstellende Person.
  * 3. Beim Bestätigen in einer Transaktion neu gelesen und gesperrt: Antrag offen, Zielperson aktiv mit unveränderter
  *    Rolle, antragstellende Person aktiv und weiterhin mit `request_ability`.
- * 4. Verfall nach `valid_days` (7) bzw. sobald die antragstellende Person gesperrt wird oder das Recht verliert
- *    (`expireRequestedBy`); entschiedene Anträge werden nach `retention_days` (365) gelöscht (`prune`).
+ * 4. Verfall nach `valid_days` (30, #678) bzw. sobald die antragstellende Person gesperrt wird oder das Recht verliert
+ *    (`expireRequestedBy`); entschiedene Anträge werden nach `retention_days` (365) gelöscht, verfallene nach
+ *    `expired_retention_days` (30) (`prune`).
  *
  * Jeder Schritt steht im Sicherheitsprotokoll (nur IDs, Rolle, Auftragsreferenz) und löst RoleRequestChanged aus.
  * Fehler kommen als ValidationException mit deutscher Meldung (Feld `role`, `mandate_reference` oder `request`).
@@ -61,7 +62,7 @@ final class RoleRequests
 
     public static function validDays(): int
     {
-        return max(1, (int) config('eduksx.role_requests.valid_days', 7));
+        return max(1, (int) config('eduksx.role_requests.valid_days', 30));
     }
 
     public function request(Authenticatable $actor, Authenticatable $target, string $role, string $reference): RoleRequest
@@ -206,12 +207,19 @@ final class RoleRequests
         return $this->expire(RoleRequest::query()->where('status', 'pending')->where('expires_at', '<=', now())->get()->all(), 'overdue');
     }
 
-    /** Entschiedene Anträge nach der Frist löschen (Vorgabe 1 Jahr, wie Sicherheitsprotokoll). */
+    /**
+     * Entschiedene Anträge nach der Frist löschen (Vorgabe 1 Jahr, wie Sicherheitsprotokoll), verfallene schon 30 Tage nach dem
+     * Verfall (#678), nie später als die entschiedenen.
+     */
     public static function prune(?int $days = null): int
     {
         $days ??= (int) config('eduksx.role_requests.retention_days', 365);
 
-        return RoleRequest::query()->where('status', '<>', 'pending')->where('decided_at', '<', now()->subDays(max(1, $days)))->delete();
+        $days = max(1, $days);
+        $expired = min($days, max(1, (int) config('eduksx.role_requests.expired_retention_days', 30)));
+
+        return (int) RoleRequest::query()->where('status', '<>', 'pending')->where('decided_at', '<', now()->subDays($days))->delete()
+            + (int) RoleRequest::query()->where('status', 'expired')->where('decided_at', '<', now()->subDays($expired))->delete();
     }
 
     /**
