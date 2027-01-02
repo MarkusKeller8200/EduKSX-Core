@@ -1139,7 +1139,7 @@ Sicherheitsprotokoll der Plattform: Lesen der Einträge ohne Organisation (Core 
 | g Abgelehnte Entscheide ohne gültige Organisation | Sie bleiben im Protokoll der Plattform und tragen das Merkmal `organization_invalid`; der ungültige Wert wird nie gespeichert. Wiederholungen werden wie bisher zusammengefasst (F81 d) | Im Test (Core #343, F96) |
 | h Auskunft zu Plattformrollen | Die Auskunft nimmt die Einträge `access.platform.*` über die Zuweisungen des Kontos dazu; das Protokoll erhält kein neues Feld. Die Zeile der Zuweisung bleibt mindestens so lange wie die Einträge, die Auskunft sagt, ob sie vollständig ist, und nennt nie die Kennung der beantragenden oder bestätigenden Person. Löst F84 b für das Protokoll | Im Test (Core #343, F96) |
 | i Mit Ident | Vergibt Ident Plattformrollen, setzt es d bei der Vergabe durch; der Core prüft beim Zugriff aus dem Token. Bis dahin weist der Befehl des Betriebs die verbotene Kombination selbst ab | Offen (mit den Plattformrollen in Ident) |
-| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Die Frist der Exportdatei legt das Modul fest (F96 d). Bestätigung der Fristen **ZU PRÜFEN** | Offen |
+| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Der Core legt keine Exportdatei ab: Sie entsteht beim Abruf und geht direkt an die Person. Speichert ein Modul sie trotzdem, legt es Frist und Löschung fest (F96 d). Test je Kategorie: #683. Bestätigung der Fristen durch die Fachperson **ZU PRÜFEN** | Im Test (Core #683) |
 | l Folgenabschätzung | Um das Protokoll der Plattform und die Tabelle der Plattformrollen ergänzt (Risiken 35 bis 40, O23 bis O25); löst F84 c. Hülle und Halt (F80 d) bleiben offen | Im Test (#333); F80 d Offen |
 
 ## Entscheide 1.34
@@ -1160,7 +1160,7 @@ Kein neuer Entscheid; Festlegung: F96. Umsetzungsstand der Punkte aus RO16:
 | PP8 `organization_invalid` | Merkmal bei abgelehntem Entscheid mit ungültiger Organisation, der Wert nie | Im Test (Core #343) |
 | PP9 Auskunft zu Plattformrollen | Auskunft enthält die Einträge zu den Plattformrollen des Kontos | Im Test (Core #343) |
 | PP10 Karenz mit Ident | setzt Ident bei der Vergabe durch | Offen (Ident) |
-| PP11 Frist der Exportdatei | liegt beim Modul | Offen |
+| PP11 Fristen und Exportdatei | Einträge ohne Organisation folgen den Fristen ihrer Kategorie wie die einer Schule; der Core speichert keine Exportdatei, eine gespeicherte liegt beim Modul (#683) | Im Test (Core #683) |
 | PP12 Klärung vor Betrieb | Schalter `EDUKSX_PLATFORM_AUDIT_ENABLED`, ab Werk aus | Offen (Klärung) |
 
 ## Entscheide 1.35

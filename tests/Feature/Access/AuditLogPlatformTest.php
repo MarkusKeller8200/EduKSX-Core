@@ -23,6 +23,7 @@ use EduKSX\Core\Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 
@@ -177,6 +178,17 @@ final class AuditLogPlatformTest extends TestCase
         $this->assertSame([['disclosure', PlatformAudit::SUBJECT_ACCESS, 2], ['export', PlatformAudit::SUPERVISION, 2]], $this->reported);
         $this->assertSame(['viewed' => ['incident' => 1], 'disclosed' => ['subject_access' => 1], 'exported' => ['supervision' => 1]],
             PlatformAudit::accesses(CarbonImmutable::now()->subDay(), CarbonImmutable::now()->addDay()));
+    }
+
+    /** PP11 (#683): Der Core legt keine Exportdatei ab; eine Frist braucht nur, was das Modul selbst speichert. */
+    public function test_export_leaves_no_file_behind(): void
+    {
+        $files = fn (): array => array_map(fn ($f): string => $f->getPathname(), File::allFiles(storage_path(), true));
+        $before = $files();
+        $export = AuditLog::platformExport(self::claim('pruefer-1'), PlatformAudit::SUPERVISION, self::CASE, [], 'Nachweis für die Aufsicht');
+
+        $this->assertNotSame([], $export['rows']);
+        $this->assertSame([], array_values(array_diff($files(), $before)));
     }
 
     /** PP1, PP2, E65: ohne Rolle, ohne frischen zweiten Faktor, ohne Zweck oder Geschäftsnummer abgewiesen; jede Ablehnung im Protokoll. */
