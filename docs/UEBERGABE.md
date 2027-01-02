@@ -36,6 +36,7 @@ brauchen je eine eigene Kachel.
 | #680 | Seiten Sicherungen, Mail, Sicherheitsprotokoll, Warteschlange, Laufzeit; per Kachel «90 Tage» | Im Test |
 | #681 | Seiten Auskunft, Archivangebote, Papierkorb, Löschfristen, eine Migration, **Bruch**; sechs Kacheln, darunter «Ansehen und Wiederherstellen trennen» und «Monat und Jahr, ab 5 Personen» | Im Test |
 | #686 | `Accounts\ProfileRefresh`, eine Migration | Im Test |
+| #696 | Fehler aus EduKSX-Registry: Konten als UUID unter PostgreSQL; die übrigen Vergleiche mit `lower()` betreffen Tabellen, die nur der Core anlegt | Im Test |
 
 | Offener Punkt | Status |
 | --- | --- |

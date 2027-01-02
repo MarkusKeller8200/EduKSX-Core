@@ -45,6 +45,8 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Export des Plattformprotokolls (#683):** `AuditLog::platformExport()` nennt in `delete_by`, bis wann die Datei gelöscht sein muss (7 Tage). **Im Modul:** Datum beim Herunterladen anzeigen.
 
 ### Behoben
+- **Kontoverwaltung unter PostgreSQL (#696):** Sie bricht nicht mehr ab, wenn das Modul die Konten in `role_requests` oder `account_requests` als UUID führt. **Im Modul:** Eine eigene
+  Funktion `lower(uuid)` als Übergang kann weg.
 - **Tests mit Speichergrenze (#684):** Eine Endlosschleife im Mutationstest bricht jetzt selbst ab und füllt nicht mehr den Runner.
 
 ## [0.21.0] – 2027-01-01
