@@ -1,5 +1,9 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (124): Issues für 0.22.0 umgesetzt: wiederholte API-Anfragen (#655), Grundgerüst für MCP-Server (#651, neuer Bereich `Mcp`), PDF lesen (#650, neuer Bereich `Pdf`), Fristen der
+> Rollenanträge (#678), Löschdatum beim Export des Plattformprotokolls (#683), Speichergrenze für Tests (#684); #682 war schon eingebaut. Planung erneuert bis 0.24.0. Rollenkonzept 1.78 (E130,
+> F149). Eine Migration. Kein Bruch. Durch automatische Tests belegt, nicht auf test und nicht in einem Modul ausprobiert.
+>
 > Stand 01.01.2027 (123): Version 0.21.0: Datenschutz im Betrieb, Papierkorb, Auskunft und Inhaltsregeln, Rollenkonzept bis 1.77, Inhalt siehe (119) bis (122). Zwei Migrationen. **Bruch**
 > für Module (#659), dazu ein Schritt beim Update mit bestehendem Löschregister (#653). Durch automatische Tests belegt, nicht auf test ausprobiert. #422 und #585 stehen
 > im Meilenstein 0.22.0.

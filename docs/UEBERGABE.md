@@ -1,6 +1,6 @@
 # Übergabe an einen neuen Chat – EduKSX-Core
 
-Stand: **01.01.2027** – Version 0.21.0 «Datenschutz im Betrieb»; nächste Version 0.22.0.
+Stand: **02.01.2027** – Version 0.21.0 «Datenschutz im Betrieb» veröffentlicht; 0.22.0 gebaut, noch nicht veröffentlicht.
 [PROJEKTSTAND.md](PROJEKTSTAND.md) (aktuell), [PROJEKTSTAND-ARCHIV.md](PROJEKTSTAND-ARCHIV.md) (Verlauf). Konzept liegt im
 Repo EduKSX-Architektur (`docs/KONZEPT-CORE.md`). Bei jeder Übergabe nachführen, spätestens wenn in einem Chat oder Thread alles erledigt ist –
 danach wird er geschlossen.
@@ -19,8 +19,33 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.19.0 – Gemeinsame Bausteine | #591, #592, #593, #595, #596, #597, #598, #609, #644, #645 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; per Kacheln von Markus vom 01.01.2027 | Erledigt |
-| 0.22.0 – Schnittstellen und Dokumente | #650, #651, #655, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | bisher 0.23.0; #650, #651 und #655 noch `triage`, #650 und #655 mit einer offenen Frage; #422 und #585 ohne Bau | Offen |
-| 0.23.0 – Thema noch offen | – | Meilenstein angelegt, noch ohne Issues | Offen |
+| 0.22.0 – Bausteine für Module und kleine Punkte | #650, #651, #655, #678, #682, #683, #684, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (02.01.2027, unten); #422 und #585 ohne Bau | Im Test |
+| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687 | noch nicht freigegeben | Offen |
+| 0.24.0 – Adminseiten | #679, #680, #681 | noch nicht freigegeben | Offen |
+
+### Freigabe für 0.22.0 (02.01.2027)
+
+Auftrag von Markus vom 02.01.2027: Planung erneuern, Anliegen anderer Module und solche mit geringem Aufwand vorziehen, die nächste Version freigeben und starten. Ein gemeinsamer Pull Request, ein
+Commit je Issue. Merge, Abhaken der Issues und Release brauchen je eine eigene Kachel.
+
+| Issue | Umfang und Entscheid | Status |
+| --- | --- | --- |
+| #655 | Wiederholte API-Anfragen, per Kachel «Ganze Antwort, verschlüsselt» (F149 c). Eine Migration | Im Test |
+| #651 | Grundgerüst für MCP-Server, nur lesend (F149 d); Paket `laravel/mcp` optional | Im Test |
+| #650 | PDF lesen, per Kachel «Text lesen und Scan erkennen»; die Texterkennung ist #687 (0.23.0) | Im Test |
+| #678 | Fristen der Rollenanträge (F149 a) | Im Test |
+| #682 | War schon mit #549 eingebaut, nichts zu bauen | Im Test |
+| #683 | Löschdatum beim Export des Plattformprotokolls (F149 b) | Im Test |
+| #684 | Speichergrenze für Tests; die Wirkung im Mutationstest für Mail zeigt erst der nächste Nachtlauf | Im Test |
+
+| Offener Punkt | Status |
+| --- | --- |
+| Module: eigene Lösungen durch die neuen Bausteine ersetzen, siehe «Im Modul» im CHANGELOG | Offen |
+| MCP: Anmeldung von Personen und schreibende Werkzeuge, je eigener Entscheid | Offen |
+| Betrieb: `poppler-utils` in die Images der Module aufnehmen, die PDF lesen | Offen |
+| EduKSX-Architektur: Status von API B3 und D5, PP11 und Notausgang bei doppeltem Ausfall (#682) nachführen | Offen |
+
+Nummern: vergeben sind Rollenkonzept 1.78, E130, F149, Risiken 75 bis 77, PROJEKTSTAND 124. Nächste: 1.79, E131, F150, Risiko 78, O64, PROJEKTSTAND 125.
 
 ### Nacharbeiten in 0.21.0 (01.01.2027)
 
