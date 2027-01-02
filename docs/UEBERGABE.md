@@ -51,12 +51,12 @@ Nummern: vergeben sind Rollenkonzept 1.80, E132, F151, Risiken bis 78, AS28, O67
 
 ### Mit Microsoft anmelden (02.01.2027)
 
-Auftrag von Markus vom 02.01.2027: erfassen und direkt umsetzen, mit Zustimmung des Admins im selben Ablauf. Per Kachel vom 02.01.2027 in 0.22.0; der Release wartet auf den Versuch mit einem echten Microsoft-Konto.
+Auftrag von Markus vom 02.01.2027: erfassen und direkt umsetzen, mit Zustimmung des Admins im selben Ablauf. Per Kachel vom 02.01.2027 in 0.22.0, veröffentlicht ohne Versuch mit einem echten Microsoft-Konto (Kachel vom selben Tag); er steht in #585.
 
 | Punkt | Status |
 | --- | --- |
 | #695: Anmeldung des Versandkontos, Zustimmung, Erneuerung, Ablauf, Trennen; eine Migration | Im Test |
-| Mit echtem Mandanten ausprobieren (Anmeldung, Zustimmung, Widerruf); bisher nur automatische Tests mit einer Attrappe | Offen |
+| Mit echtem Mandanten ausprobieren (Anmeldung, Zustimmung, Widerruf); bisher nur automatische Tests mit einer Attrappe; #585 | Offen |
 | App-Registrierung zentral oder je Schule: Der Core kann beides, der Betrieb wählt | Offen |
 | Knopf in EduKSX-UI und Einbau in den Modulen, zuerst Registry | Offen |
 | Seite «Mail» der Administrationsseiten (#680) um Anmelden und Trennen ergänzen | Offen |
