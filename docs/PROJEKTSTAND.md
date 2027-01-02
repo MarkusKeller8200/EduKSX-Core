@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (126): Versandkonto mit «Mit Microsoft anmelden» verbinden (#695), Zustimmung eines Microsoft-Admins im selben Ablauf. Eine Migration. Kein Bruch. Durch automatische Tests belegt,
+> nicht mit einem echten Mandanten ausprobiert.
+>
 > Stand 02.01.2027 (124): Issues für 0.22.0 umgesetzt: wiederholte API-Anfragen (#655), Grundgerüst für MCP-Server (#651, neuer Bereich `Mcp`), PDF lesen (#650, neuer Bereich `Pdf`), Fristen der
 > Rollenanträge (#678), Löschdatum beim Export des Plattformprotokolls (#683), Speichergrenze für Tests (#684); #682 war schon eingebaut. Planung erneuert bis 0.24.0. Rollenkonzept 1.78 (E130,
 > F149). Eine Migration. Kein Bruch. Durch automatische Tests belegt, nicht auf test und nicht in einem Modul ausprobiert.

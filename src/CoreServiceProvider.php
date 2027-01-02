@@ -859,6 +859,9 @@ final class CoreServiceProvider extends ServiceProvider
                     Route::post('/', [MailConnectionController::class, 'store'])->name('store');
                     Route::put('/{connection}', [MailConnectionController::class, 'update'])->name('update');
                     Route::delete('/{connection}', [MailConnectionController::class, 'destroy'])->name('destroy');
+                    Route::post('/{connection}/microsoft', [MailConnectionController::class, 'microsoft'])->middleware('eduksx.throttle:eduksx-mail-microsoft,10')->name('microsoft');
+                    Route::delete('/{connection}/microsoft', [MailConnectionController::class, 'microsoftDisconnect'])->name('microsoft.disconnect');
+                    Route::get('/microsoft/callback', [MailConnectionController::class, 'microsoftCallback'])->middleware('eduksx.throttle:eduksx-mail-microsoft,10')->name('microsoft.callback');
                     Route::post('/{connection}/default', [MailConnectionController::class, 'makeDefault'])->name('default');
                     Route::post('/{connection}/active', [MailConnectionController::class, 'activate'])->name('active');
                     Route::post('/{connection}/test', [MailConnectionController::class, 'test'])->middleware('eduksx.throttle:eduksx-mail-test,5')->name('test');

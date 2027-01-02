@@ -415,6 +415,7 @@ SecurityLog::forget($actorId);   // Kontolöschung</code></pre>
 <h2 id="kommunikation">Kommunikation</h2>
 <h3>E-Mail-Versand <span class="tag">Klasse</span> <span class="tag">Endpunkt</span> <span class="tag">Migration</span></h3>
 <p>Mehrere Verbindungen (SMTP, Microsoft 365 über Graph, Google Workspace über die Gmail-API), genau eine ist Standard.
+Das Versandkonto bei Microsoft 365 lässt sich mit «Mit Microsoft anmelden» verbinden (<code>MicrosoftSignIn</code>).
 Zugangsdaten verschlüsselt, erst eine erfolgreiche Testmail macht den Versand «eingerichtet».
 Mit <code>EDUKSX_MAIL_ENVIRONMENT=true</code> gilt die Umgebung (<code>MAIL_*</code>).</p>
 <pre><code>php artisan vendor:publish --tag=eduksx-mail-connection-migrations</code></pre>

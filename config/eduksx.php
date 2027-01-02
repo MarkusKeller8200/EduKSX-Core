@@ -706,6 +706,9 @@ return [
     | - smtp_private_hosts: SMTP-Server mit interner Adresse erlauben (Schulnetz, Testdienste); sonst nur öffentliche
     |   Adressen (#117, SSRF). smtp_ports: erlaubte Ports
     | - smtp_names_only: nur vollständige Servernamen, keine IP-Adressen (#609); gilt beim Speichern und beim Verbinden
+    | - microsoft_app: App-Registrierung des Betriebs für «Mit Microsoft anmelden» (#695); leer = jede Verbindung nennt ihre eigene
+    | - microsoft_return_path: Seite des Moduls nach der Anmeldung, mit ?mail_sign_in=<Ergebnis>&connection=<ID>
+    | - microsoft_callback: Name der Route, zu der Microsoft zurückleitet; ein Modul mit eigenen Routen nennt hier seine
     | - endpoints: Adressen von Microsoft und Google; nur für Tests ändern (Attrappe in compose.test.yaml, #99)
     */
     'mail' => [
@@ -720,6 +723,12 @@ return [
         'smtp_private_hosts' => filter_var(env('EDUKSX_MAIL_SMTP_PRIVATE_HOSTS', false), FILTER_VALIDATE_BOOL),
         'smtp_names_only' => filter_var(env('EDUKSX_MAIL_SMTP_NAMES_ONLY', false), FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) ?? true,
         'smtp_ports' => [25, 465, 587, 2525],
+        'microsoft_app' => [
+            'client_id' => env('EDUKSX_MAIL_MICROSOFT_CLIENT_ID'),
+            'client_secret' => env('EDUKSX_MAIL_MICROSOFT_CLIENT_SECRET'),
+        ],
+        'microsoft_return_path' => '/',
+        'microsoft_callback' => 'eduksx.mail.microsoft.callback',
         'endpoints' => [
             'microsoft_login' => 'https://login.microsoftonline.com',
             'microsoft_graph' => 'https://graph.microsoft.com',

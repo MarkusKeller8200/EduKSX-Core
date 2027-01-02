@@ -14,6 +14,9 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
   Scope und je Werkzeug freigegeben, besonders schützenswerte nie. Noch nicht enthalten: Anmeldung von Personen und Werkzeuge, die schreiben. **Im Modul:** `laravel/mcp` ab 1.2 selbst installieren.
 - **PDF lesen (#650):** `Pdf\PdfText` liefert Text und Lage der Wörter je Seite und erkennt Scans, mit festen Grenzen und Meldungen. Texterkennung ist nicht enthalten (#687).
   **Im Betrieb:** Paket `poppler-utils` installieren; die Systemseite meldet, wenn es fehlt.
+- **Mit Microsoft anmelden (#695):** Das Versandkonto bei Microsoft 365 meldet sich einmal an, danach darf die Verbindung nur als dieses Konto senden. Die Zustimmung eines Microsoft-Admins geht im
+  selben Ablauf. Läuft die Anmeldung ab, warnt die Systemseite. Der Weg mit Client-Secret bleibt. **Migration:** Tag `eduksx-mail-connection-migrations`.
+  **Im Modul:** Knopf einbauen und `eduksx.mail.microsoft_return_path` setzen. **Im Betrieb:** App-Registrierung in Microsoft Entra ID anlegen.
 
 ### Geändert
 - **Rollenanträge (#678):** Offene Anträge verfallen nach 30 statt 7 Tagen, verfallene löscht der Zeitplan nach weiteren 30 Tagen (`eduksx.role_requests.expired_retention_days`).

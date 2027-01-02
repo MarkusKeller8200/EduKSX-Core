@@ -258,7 +258,9 @@ final class DataClasses
             'username' => DataClass::Personal,    // Konto beim Anbieter, oft eine Adresse
             'tenant_id' => DataClass::Internal,
             'client_id' => DataClass::Internal,
+            'auth_method' => DataClass::Internal,
             'credentials' => DataClass::Secret,   // verschlüsselt mit APP_KEY, nie ausgegeben
+            'sign_in_required_at' => DataClass::Internal,
             'from_address' => DataClass::Personal,
             'from_name' => DataClass::Personal,
             'reply_to' => DataClass::Personal,
