@@ -1,5 +1,8 @@
 # EduKSX-Core – Projektstand
 
+> Stand 02.01.2027 (126): Rückseite ohne Konto innerhalb der Klasse lesen und drucken (#690), Kontoverwaltung unter PostgreSQL mit UUID (#696). Rollenkonzept 1.80 (E132, F151). Keine Migration, kein Bruch. Durch automatische Tests belegt,
+> in keinem Modul ausprobiert; EduKSX-Registry #1044 wartet darauf. Mit echten Daten erst nach der Beurteilung der Fachperson (O55, O67).
+>
 > Stand 02.01.2027 (125): Folge-Issues aus EduKSX-Architektur 0.12.0 umgesetzt (Auftrag Markus): Referenzlisten (#676), vergessene Passwörter von Lernenden (#677),
 > Administrationsseiten der Etappen 2 bis 4 (#679 bis #681), Namen und Adressen aus Ident (#686).
 > Rollenkonzept 1.79 (E131, F150). Fünf Migrationen. **Bruch** für Module, die `Trash::restore()` oder `PersonalData::forAdministration()` nutzen. Durch automatische Tests belegt, nicht

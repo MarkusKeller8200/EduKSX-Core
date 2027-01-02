@@ -289,7 +289,7 @@ return [
         'step_ttl' => 900,                      // zusätzliche Bestätigung in der Sitzung gilt so viele Sekunden, höchstens 900 (#570)
         // Werte je Zweck, nur innerhalb derselben Obergrenzen, z. B. ['transition.parent' => ['max_days' => 30, 'session_idle' => 900]]
         'purposes' => [],
-        // Abgebende Lehrpersonen erfassen besonders schützenswerte Angaben ohne Konto (Architektur UT9, GuestEntries). Erst
+        // Abgebende Lehrpersonen erfassen, lesen und drucken besonders schützenswerte Angaben ohne Konto (Architektur UT9, GuestEntries). Erst
         // einschalten, wenn Rechtsgrundlage, Folgenabschätzung, Vorabkontrolle und Information geklärt sind
         'sensitive_entry' => filter_var(env('EDUKSX_GUEST_SENSITIVE_ENTRY', false), FILTER_VALIDATE_BOOL),
     ],

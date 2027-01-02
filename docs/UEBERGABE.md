@@ -20,7 +20,7 @@ Auftrag von Markus vom 28.12.2026. Die Zuordnung zu einer Version ist keine Frei
 | 0.20.0 – Zugang ohne Konto, Tabellen, KI | #570, #571, #572, #576, #652, #664 | alle freigegeben (01.01.2027, unten) | Erledigt |
 | 0.21.0 – Datenschutz im Betrieb | #648, #649, #653, #654, #656, #657, #658, #659, #662, #666, #667, #669, #672 | alle freigegeben (01.01.2027, unten); umfasst die frühere 0.22.0 «Papierkorb, Auskunft und Inhaltsregeln»; per Kacheln von Markus vom 01.01.2027 | Erledigt |
 | 0.22.0 – Bausteine für Module und kleine Punkte | #650, #651, #655, #678, #682, #683, #684, dazu #422 (Beurteilung der Fachperson) und #585 (Versuche auf test) | freigegeben (02.01.2027, unten); #422 und #585 ohne Bau | Im Test |
-| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687 | #676, #677 und #686 freigegeben und gebaut (02.01.2027, unten); #687 noch `triage` | In Arbeit |
+| 0.23.0 – Anmeldung und Referenzlisten | #676, #677, #686, #687, #690 | #676, #677, #686 und #690 freigegeben und gebaut (02.01.2027, unten); #687 noch `triage` | In Arbeit |
 | 0.24.0 – Adminseiten | #679, #680, #681 | freigegeben und gebaut (02.01.2027, unten) | Im Test |
 
 ### Folge-Issues aus der Architektur (02.01.2027)
@@ -37,6 +37,7 @@ brauchen je eine eigene Kachel.
 | #681 | Seiten Auskunft, Archivangebote, Papierkorb, Löschfristen, eine Migration, **Bruch**; sechs Kacheln, darunter «Ansehen und Wiederherstellen trennen» und «Monat und Jahr, ab 5 Personen» | Im Test |
 | #686 | `Accounts\ProfileRefresh`, eine Migration | Im Test |
 | #696 | Fehler aus EduKSX-Registry: Konten als UUID unter PostgreSQL; die übrigen Vergleiche mit `lower()` betreffen Tabellen, die nur der Core anlegt | Im Test |
+| #690 | Rückseite ohne Konto lesen und drucken (F151), per Kachel «Ja, freigeben» | Im Test |
 
 | Offener Punkt | Status |
 | --- | --- |
@@ -46,7 +47,7 @@ brauchen je eine eigene Kachel.
 
 #678, #682 und #683 sind mit 0.22.0 gebaut (unten); dieser Pull Request kürzt die Frist entschiedener Rollenanträge auf 30 Tage (F150 a) und ergänzt Tests.
 
-Nummern: vergeben sind Rollenkonzept 1.79, E131, F150, Risiken bis 77, AS28, O66, PROJEKTSTAND 125. Nächste: 1.80, E132, F151, Risiko 78, AS29, O67, PROJEKTSTAND 126.
+Nummern: vergeben sind Rollenkonzept 1.80, E132, F151, Risiken bis 78, AS28, O67, PROJEKTSTAND 126. Nächste: 1.81, E133, F152, Risiko 79, AS29, O68, PROJEKTSTAND 127.
 
 ### Freigabe für 0.22.0 (02.01.2027)
 

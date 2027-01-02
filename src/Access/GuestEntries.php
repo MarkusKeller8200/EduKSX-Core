@@ -40,10 +40,16 @@ use stdClass;
  * Beide Personen brauchen das Recht {@see RIGHT} in dieser Klasse; das Modul nennt es im Manifest als privilegiert, und
  * der Core prüft es mit dem Claim der Person ({@see AccessGates}).
  *
- * Pflichten des Moduls: Die gekennzeichneten Rechte enden auf `_own` (ausser `create`), denn der Core kennt die
- * Urheberschaft nicht. Das Modul prüft sie bei jedem Zugriff und zeigt der Lehrperson nur, was sie selbst erfasst hat,
- * nie Ergänzungen der Schule und nie gesperrte Angaben (e); es bietet keine
- * Liste, Suche, Sammelansicht, keinen Druck und keinen Export solcher Angaben (c); es widerruft Zugänge beim Abschluss.
+ * Pflichten des Moduls, denn der Core kennt die Urheberschaft nicht: Es prüft sie bei jedem Zugriff. Rechte auf `_own` gelten nur für selbst
+ * Erfasstes, `read_class` und `print_class` auch für Angaben anderer abgebender Lehrpersonen derselben Klasse in diesem Übertritt (#690);
+ * nie für Ergänzungen der Schule und nie für gesperrte Angaben (e). Es bietet keine Liste, Suche, Sammelansicht und keinen Export (c) und
+ * widerruft Zugänge beim Abschluss.
+ *
+ * Druck der Rückseite (`print_class`, UT9 i bis m): bei jedem Abruf neu entscheiden, ein Blatt je Kind, als PDF im Browser mit `no-store`,
+ * ohne Angaben zum Kind im Dateinamen, ohne Knopf zum Herunterladen, ohne Versand; der Server speichert höchstens den Dokumentcode. Enthielte das Blatt
+ * gesperrte Angaben oder solche anderer Personen, entsteht es nicht; die Seite verweist ohne Grund an die aufnehmende Schule. Nur, wenn die
+ * Unterschrift nötig ist und nicht digital eingeholt wird. Vor dem Druck stehen die Hinweise zum Papier, auch wer das Blatt
+ * erhalten darf (keine Zustellsperre). Das Modul legt `print_class` erst an, wenn es (d), (g) und (j) umgesetzt hat.
  * Mit echten Daten erst nach geklärter Rechtsgrundlage, Folgenabschätzung, Prüfung der Vorabkontrolle und Information.
  *
  * @experimental

@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-02 (Version 1.79; 1.78 ist für Version 0.22.0 gebaut; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-02 (Version 1.80; 1.78 ist für Version 0.22.0 gebaut; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -2068,7 +2068,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F145 e | **Zusätzlicher Code in der Sitzung** vor heiklen Schritten: höchstens 15 Minuten, nur in dieser Sitzung. Als zweiter Kanal gilt nie E-Mail und nie der Kanal des Links; SMS und Telefon zählen als derselbe | Im Test (Core #570) |
 | F145 f | **Prüfzeichen:** Der Zugangscode hat 13 Zeichen, das letzte ist ein Prüfzeichen. Ein Tippfehler zählt nicht als Fehlversuch. Codes mit 12 Zeichen aus früheren Versionen gelten nicht mehr | Im Test (Core #570) |
 | F145 g | **Handelnde Person:** Jede Verwaltungshandlung nennt im Protokoll, wer sie ausgelöst hat | Im Test (Core #570) |
-| F145 h | **Ausnahme für abgebende Lehrpersonen (UT9):** ab Werk aus. Zwei Personen mit dem Recht nach E127 in dieser Klasse schalten gekennzeichnete Rechte je Zugang ein, jede Lehrperson einzeln ablehnbar; unbestätigte Anträge verfallen nach 14 Tagen. Der Core verlangt die Rolle `transition.teacher`, die eigene Klasse, genau ein Kind je Anfrage und den Code nach F145 e. Die Rechte heissen `create` oder enden auf `_own`; ob ein Eintrag von der Lehrperson stammt, prüft das Modul, weil der Core es nicht weiss. Ändert sich das Recht im Manifest, braucht es eine neue Freigabe | Im Test (Core #570); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
+| F145 h | **Ausnahme für abgebende Lehrpersonen (UT9):** ab Werk aus. Zwei Personen mit dem Recht nach E127 in dieser Klasse schalten gekennzeichnete Rechte je Zugang ein, jede Lehrperson einzeln ablehnbar; unbestätigte Anträge verfallen nach 14 Tagen. Der Core verlangt die Rolle `transition.teacher`, die eigene Klasse, genau ein Kind je Anfrage und den Code nach F145 e. Die Rechte heissen `create` oder enden auf `_own`; ob ein Eintrag von der Lehrperson stammt, prüft das Modul, weil der Core es nicht weiss. Nachtrag: lesen und drucken innerhalb der Klasse siehe F151. Ändert sich das Recht im Manifest, braucht es eine neue Freigabe | Im Test (Core #570); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
 
 ## Entscheide 1.75
 
@@ -2135,6 +2135,15 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F150 g | **Kleine Zahlen:** Die Löschvorschau zeigt 1 bis 4 als «< 5» und das älteste Datum nur als Monat und Jahr ab 5 Personen | Im Test (Core #681) |
 | F150 h | **Nur die neuste Freigabe gilt:** Eine Freigabe an einem Gerät hebt ältere desselben Kontos auf. Ohne Funktionsadresse der Schule gibt es keine | Im Test (Core #677) |
 | F150 i | **Adresse aus Ident:** Nur eine angeforderte Adresse kann als entzogen gelten. An eine entzogene gehen keine Meldungen zu Passkeys und Anmeldung | Im Test (Core #686) |
+
+## Entscheide 1.80
+
+**Rückseite ohne Konto lesen und drucken.** Freigabe von Markus vom 02.01.2027 per Kachel «Ja, freigeben» (Core #690). Grundlage ist KONZEPT-IDENT UT9 mit dem Nachtrag vom 02.01.2027.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E132 | Keine neuen Rechte im Core. Die Rechte `<ressource>.read_class` und `<ressource>.print_class` legt das Modul im Manifest an | Im Test (Core #690) |
+| F151 | **Sicht und Druck innerhalb der Klasse** (ändert F145 h): Ein gekennzeichnetes Recht darf neu auch `read_class` und `print_class` heissen; ändern lässt sich weiterhin nur selbst Erfasstes. Alle Bedingungen von F145 h gelten, auch ein Kind je Anfrage und je Abruf ein Eintrag im Protokoll. Eine bestehende Freigabe wächst nicht mit, die Schule beendet sie und beantragt alle Rechte zusammen neu. Ob Sicht und Blatt nur Angaben der abgebenden Lehrpersonen und keine gesperrten enthalten (SV1) und wie das Blatt entsteht (UT9 i bis l), prüft das Modul, weil der Core es nicht weiss. Das Modul legt `print_class` erst an, wenn es UT9 d, g und j umgesetzt hat | Im Test (Core #690); Einsatz mit echten Daten: **ZU PRÜFEN** (EduKSX-Architektur #22) |
 
 ## Ausblick
 

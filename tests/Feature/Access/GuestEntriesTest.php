@@ -56,6 +56,9 @@ final class GuestEntriesTest extends TestCase
 
     private const ABILITY = 'special_needs.write_own';
 
+    /** Rückseite: lesen und drucken innerhalb der Klasse (#690) */
+    private const CLASS_ABILITIES = ['special_needs.read_class', 'special_needs.print_class'];
+
     /** @var list<array<string, mixed>> */
     private array $audit = [];
 
@@ -207,6 +210,43 @@ final class GuestEntriesTest extends TestCase
         $this->assertIsArray($entry);
         $this->assertSame([true, self::ABILITY, [self::CHILD], true], [$entry['allowed'] ?? null, $entry['ability'] ?? null, $entry['records'] ?? null, $entry['sensitive'] ?? null]);
         $this->assertTrue(self::decide($session, ability: 'pupils.write')->allowed, 'gewöhnliche Rechte bleiben, wie sie sind');
+    }
+
+    /** UT9 (c, d, e, g, i, k, m), #690: Lesen und drucken innerhalb der Klasse gelten unter denselben Bedingungen, je Kind und je Abruf protokolliert. */
+    public function test_reading_and_printing_within_the_class(): void
+    {
+        $manifest = self::manifest();
+        foreach (self::CLASS_ABILITIES as $ability) {
+            $manifest['abilities'][$ability] = [...$manifest['abilities'][self::ABILITY], 'label' => 'Rückseite der Klasse'];
+        }
+        $this->assertSame([], AccessManifest::problems($manifest));
+        config(['eduksx.access' => $manifest]);
+
+        $old = self::ready();   // nur mit dem Recht zum Erfassen freigegeben
+        $access = self::issue();
+        $session = self::open($access);
+        self::step($session);
+        $batch = GuestEntries::request(self::ORG, [$access['id']], self::CLASS_ABILITIES, self::by(self::ONE));
+        foreach (self::CLASS_ABILITIES as $ability) {
+            $this->assertSame(AccessDecision::GUEST_ENTRY, self::decide($old, ability: $ability)->reason, 'eine ältere Freigabe wächst nicht mit');
+            $this->assertSame(AccessDecision::GUEST_ENTRY, self::decide($session, ability: $ability)->reason, 'erst eine Person');
+        }
+        $this->assertSame(1, GuestEntries::confirm(self::ORG, $batch, self::by(self::TWO)));
+        foreach (self::CLASS_ABILITIES as $ability) {
+            $this->assertSame(AccessDecision::RECORDS_MISSING, self::decide($session, records: [self::CHILD, '0193a1b2-0000-7000-8000-0000000000d2'], ability: $ability)->reason);
+            $this->assertFalse(self::decide($session, ['transition_class' => 'tc-6b'] + self::SCOPES, ability: $ability)->allowed);
+            $this->assertSame([], AccessCheck::scopes(self::claim($session), new AccessRequest($ability, self::ORG), array_keys(self::SCOPES)), 'nie als Liste');
+            $this->audit = [];
+            $this->assertTrue(self::decide($session, ability: $ability)->allowed);
+            $this->assertTrue(self::decide($session, ability: $ability)->allowed);
+            $this->assertSame([[true, $ability, [self::CHILD]], [true, $ability, [self::CHILD]]],
+                array_map(fn (array $entry): array => [$entry['allowed'] ?? null, $entry['ability'] ?? null, $entry['records'] ?? null], $this->audit), 'jeder Abruf');
+        }
+        $this->assertSame(AccessDecision::GUEST_ENTRY, self::decide($session)->reason, 'erfassen ist ein eigenes Recht');
+        self::later(901);
+        foreach (self::CLASS_ABILITIES as $ability) {
+            $this->assertSame(AccessDecision::STEP_UP, self::decide($session, ability: $ability)->reason, 'nur in den 15 Minuten');
+        }
     }
 
     /** UT9 (f), E68: Ohne angeschlossenes Protokoll kein Zugriff. */
@@ -442,7 +482,7 @@ final class GuestEntriesTest extends TestCase
         $manifest['roles']['sender'][] = self::ABILITY;
         $this->assertStringContainsString('UT9 g', implode(' ', AccessManifest::problems($manifest)));
 
-        foreach (['list', 'search', 'print', 'export'] as $action) {
+        foreach (['list', 'search', 'print', 'export', 'read', 'write_class', 'delete_class', 'export_class', 'list_class'] as $action) {
             $manifest = self::manifest();
             $manifest['abilities']['special_needs.'.$action] = $manifest['abilities'][self::ABILITY];
             $this->assertStringContainsString('UT9 c', implode(' ', AccessManifest::problems($manifest)));
