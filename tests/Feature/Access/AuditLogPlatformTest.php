@@ -163,6 +163,7 @@ final class AuditLogPlatformTest extends TestCase
         $export = AuditLog::platformExport(self::claim('pruefer-1'), PlatformAudit::SUPERVISION, self::CASE, ['action' => 'auth.'], 'Nachweis für die Aufsicht');
         $this->assertCount(2, $export['rows']);
         $this->assertCount(count(AuditLog::HEADER), $export['rows'][0]);
+        $this->assertTrue(CarbonImmutable::parse($export['generated_at'])->addDays(7)->equalTo(CarbonImmutable::parse($export['delete_by'])), 'Frist der Exportdatei (PP11)');
 
         foreach (['access.audit.viewed', 'access.audit.disclosed', 'access.audit.exported'] as $action) {
             $this->assertSame(['ok'], self::results($action), $action);

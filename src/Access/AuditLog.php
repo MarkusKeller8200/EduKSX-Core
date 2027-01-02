@@ -2,6 +2,7 @@
 
 namespace EduKSX\Core\Access;
 
+use Carbon\CarbonImmutable;
 use DateTimeImmutable;
 use DateTimeInterface;
 use EduKSX\Core\Data\Actor;
@@ -272,9 +273,12 @@ final class AuditLog
      * Export der Einträge ohne Organisation, älteste zuerst (#329; RO16, #343). Recht {@see PlatformAudit::EXPORT}, frischer
      * zweiter Faktor, Zweck, Geschäftsnummer und Begründung; Filter wie {@see platformEntries()}. Gemeldet (PP7).
      *
+     * Der Core legt die Datei nirgends ab. Hält das Modul sie vor, löscht es sie spätestens zum Zeitpunkt `delete_by` (PP11, #683);
+     * eine heruntergeladene Datei löscht die Plattform, sobald der Vorgang erledigt ist.
+     *
      * @param  array{action?: string, result?: string, from?: DateTimeInterface, to?: DateTimeInterface}  $filter
      * @param  string  $reason  Begründung, Pflicht (PP2)
-     * @return array{rows: list<list<string>>, complete: bool, generated_at: string}
+     * @return array{rows: list<list<string>>, complete: bool, generated_at: string, delete_by: string}
      *
      * @throws AssignmentRefused ohne das Recht, ohne frischen zweiten Faktor, Zweck, Geschäftsnummer oder Begründung
      * @throws InvalidArgumentException bei unbekanntem Filter oder einer Suche nach Personen
@@ -292,7 +296,10 @@ final class AuditLog
             [...self::by($by), 'platform' => true, 'purpose' => $purpose, 'case' => $case, 'filter' => self::describe($filter), 'entries' => count($rows), 'complete' => $result['complete']], $reason, $actor);
         PlatformAudit::report('export', $purpose, count($rows));
 
-        return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => gmdate('Y-m-d\TH:i:s\Z')];
+        $now = CarbonImmutable::now('UTC');
+
+        return ['rows' => $rows, 'complete' => $result['complete'], 'generated_at' => $now->format('Y-m-d\TH:i:s\Z'),
+            'delete_by' => $now->addDays(PlatformAudit::EXPORT_DAYS)->format('Y-m-d\TH:i:s\Z')];
     }
 
     /**

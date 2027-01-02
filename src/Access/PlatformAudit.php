@@ -74,6 +74,9 @@ final class PlatformAudit
     /** Karenz nach dem Ende der Betriebsrolle bzw. der Rolle {@see ROLE} (PP5; Dauer ZU PRÜFEN, #22 Frage 21). */
     public const KARENZ_MONTHS = 12;
 
+    /** So viele Tage darf das Modul eine Exportdatei höchstens vorhalten (PP11, #683; wie jeder Datenexport, API-Standard C9). */
+    public const EXPORT_DAYS = 7;
+
     /** Vorgänge der Auskunft zu zweit (PP6): Konto und Geschäftsnummer bis zur Bestätigung, höchstens 24 Stunden. */
     public const REQUESTS = 'access_platform_audit_requests';
 
