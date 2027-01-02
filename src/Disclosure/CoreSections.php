@@ -167,6 +167,7 @@ final class CoreSections
             (string) config('eduksx.mail.table', 'mail_connections') => 'Postfächer der Organisation, kein Konto einer Person',
             'mail_log' => 'Empfänger nur mit maskierter Adresse; lässt sich keinem Konto sicher zuordnen',
             'account_requests' => 'gehört noch zu keinem Konto; Adresse und Name verschwinden mit dem Abschluss',
+            'idempotency_keys' => 'Antworten auf Anfragen an die Schnittstelle, verschlüsselt und ohne Namen des Kontos, 24 Stunden; die Daten selbst stehen in ihren Tabellen',
             'event_outbox' => 'Kopien für andere Module, nur Kennungen, höchstens 90 Tage',
             'federation_logout_marks' => 'nur Prüfwerte, 24 Stunden',
             ...array_fill_keys([

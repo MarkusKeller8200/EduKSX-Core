@@ -76,6 +76,22 @@
       "url": "https://github.com/anthropics/anthropic-sdk-php"
     },
     {
+      "id": "laravel/mcp",
+      "group": "plugin",
+      "name": "Laravel MCP",
+      "use": "MCP-Server für KI-Assistenten (Mcp\\ReadTool, #651); optional, nur in Modulen mit MCP-Server installiert (composer suggest), ab 1.2; ruft von sich aus keine fremden Adressen auf",
+      "license": "MIT",
+      "url": "https://github.com/laravel/mcp"
+    },
+    {
+      "id": "poppler-utils",
+      "group": "plugin",
+      "name": "Poppler (pdftotext)",
+      "use": "Text aus PDF lesen (Pdf\\PdfText, #650); optional, eigenes Programm auf dem Server (Systempaket poppler-utils), wird nicht mitgeliefert und nur als Befehl aufgerufen",
+      "license": "GPL-2.0-or-later",
+      "url": "https://poppler.freedesktop.org/"
+    },
+    {
       "id": "@scalar/api-reference",
       "group": "plugin",
       "name": "Scalar",

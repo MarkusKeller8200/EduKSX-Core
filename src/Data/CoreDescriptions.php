@@ -14,6 +14,7 @@ final class CoreDescriptions
     public const TABLES = [
         'data_changes' => ['Änderung an einem Objekt (Historie)', 'Organisation bzw. Plattform', 'geschrieben von RecordsDataChanges, Grundlage für Verlauf und Auskunft (A7)'],
         'received_events' => ['Empfangenes Plattform-Ereignis', 'Plattform', 'Empfang S4, verhindert doppelte Verarbeitung'],
+        'idempotency_keys' => ['Wiederholte API-Anfrage', 'Organisation bzw. Plattform', 'angelegt mit der ersten Anfrage mit `Idempotency-Key`; ohne Person im Klartext, gelöscht 24 Stunden danach (#655)'],
         'event_outbox' => ['Ausgehendes Plattform-Ereignis', 'Organisation bzw. Plattform', 'abgelegt mit der Änderung, zugestellt an andere Module (S4); zugestellte gelöscht nach 30 Tagen, aufgegebene nach 90'],
         'settings' => ['Einstellung des Moduls', 'Plattform', 'gesetzt in der Administration bzw. aus der Umgebung (ST5)'],
         'security_events' => ['Eintrag im Sicherheitsprotokoll', 'Organisation bzw. Plattform', 'geschrieben von SecurityLog, hash-verkettet; Grundfrist 1 Jahr, Rechteverwaltung 5 Jahre (E40, einstellbar), danach leere Hülle (A7a)'],
@@ -118,6 +119,16 @@ final class CoreDescriptions
             'type' => ['Ereignisart', 'z. B. ident.user.deleted'],
             'source' => ['Absender', 'Modul, das das Ereignis sandte'],
             'received_at' => ['Empfangen am', 'für die Frist der Idempotenz'],
+        ],
+        'idempotency_keys' => [
+            'scope_key' => ['Bereich', 'Prüfwert aus Organisation, Person oder Dienst, Methode, Pfad-Vorlage und Schlüssel'],
+            'fingerprint' => ['Inhalt der Anfrage', 'nur als Prüfwert; erkennt denselben Schlüssel mit anderem Inhalt'],
+            'claim' => ['Kennung der Ausführung', 'zufällig, je Ausführung neu'],
+            'status' => ['Status', 'fester Wert', ['running' => 'läuft', 'done' => 'ausgeführt']],
+            'locked_until' => ['Gilt als laufend bis', 'danach ist der Schlüssel nach einem Abbruch wieder frei'],
+            'response_status' => ['HTTP-Status der Antwort', ''],
+            'response' => ['Antwort', 'verschlüsselt; leer, wenn sie sich nicht aufbewahren lässt'],
+            'expires_at' => ['Verfällt am', '24 Stunden nach der ersten Anfrage'],
         ],
         'event_outbox' => [
             'event_id' => ['Ereignis', 'ID, an der ein Empfänger Wiederholungen erkennt'],

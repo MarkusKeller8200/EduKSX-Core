@@ -54,6 +54,9 @@ Sicherheitskopfzeilen und – solange das Modul keine eigene `config/cors.php` h
 | Deutsche Beschreibungen je Tabelle, Spalte und Wert, Kommentar in PostgreSQL | `Data\Descriptions`, `StrictSchema::comment()` | DB A8 |
 | Plattform-Schemas aus `spec/` und Prüfung dagegen | `Spec\Schemas`, `resources/spec/` | Core C11 |
 | Excel und CSV lesen und schreiben, Download, Schutz gegen Formeln | `Spreadsheet\SpreadsheetReader`, `Spreadsheet\SpreadsheetWriter`, `Spreadsheet\Download` | #96 |
+| Text aus PDF lesen, Scan erkennen | `Pdf\PdfText`, `Pdf\PdfDocument`, `Pdf\PdfUnreadable` | #650 |
+| Wiederholte API-Anfragen erkennen (`Idempotency-Key`) | `Http\Middleware\HandleIdempotency`, `Http\IdempotencyKeys` | API B3, #655 |
+| MCP-Server für KI-Assistenten, nur lesend | `Mcp\McpServer`, `Mcp\ReadTool`, `Mcp\UntrustedContent` | API D5, #651 |
 | KI-Aufrufe mit festem Antwortformat, Filter für Personenangaben | `Ai\ModelCall`, `Ai\Provider`, `Ai\ForeignText`, `Ai\PersonalHints` | Core 4.3a, #576 |
 | Sicherer Abruf fremder Adressen, nie ins interne Netz | `Fetch\SafeFetch`, `Fetch\FetchRefused`, `Fetch\Addresses` | API G3, #652 |
 | Spam-Schutz für öffentliche Formulare (Honeypot oder Turnstile) | `Spam\SpamGuard` | #97 |
@@ -86,6 +89,9 @@ veröffentlicht. Eigene Pakete je Zusatz werden erst mit Core 1.0 geprüft.
 | Empfang von S4-Ereignissen | `EDUKSX_EVENTS_KEYS` | `eduksx-events-migrations` | Route `eduksx.events`, Zeitplan `eduksx-events-prune` |
 | Löschlauf (#595) | `eduksx.retention.enabled`, Arten mit `RetentionRun::register()` | keine | Zeitplan `eduksx-retention` (täglich) |
 | Senden von S4-Ereignissen (#591) | `eduksx.outbox.enabled` mit Empfängern | `eduksx-outbox-migrations` | Zeitplan `eduksx-outbox`, `eduksx-outbox-prune` |
+| Wiederholte Anfragen (#655) | Middleware `eduksx.idempotency` an der Route | `eduksx-idempotency-migrations` | Zeitplan `eduksx-idempotency-prune` (alle 10 Minuten, erst mit Tabelle) |
+| MCP-Server (#651) | Paket `laravel/mcp` ab 1.2, `eduksx.mcp.available`, Route mit `McpServer::route()`; danach Einstellung `mcp.enabled` | – | Einstellung `mcp.enabled` |
+| PDF lesen (#650) | Paket `poppler-utils` auf dem Server; `eduksx.pdf.enabled` für die Systemseite | – | nichts von selbst |
 | Referenzlisten (#676) | Migration installieren, Datenpaket mit `eduksx:referenzdaten` einlesen | `eduksx-reference-migrations` | nichts von selbst |
 | Servicekonten | Nutzung von `ServiceAccounts` | `eduksx-service-account-migrations` | nichts von selbst |
 | Passkeys (im Aufbau, #351) | Paket `web-auth/webauthn-lib` ab 5.3.18 installieren (optional, `suggest`), Herkunft unter `eduksx.auth.passkeys` | `eduksx-passkey-migrations` | nichts von selbst: das Modul ruft `Auth\Passkeys` aus eigenen Routen auf (Optionen als JSON an den Browser, Antwort zurück), setzt vor der Anmeldung die Organisation des Kontos für das Sicherheitsprotokoll (`OrganizationContext::set()` in `$active` bei `login()` und vor `verifySecondFactor()`) und löscht die Passkeys mit dem Konto (`Passkeys::forgetAccount`) |
@@ -900,6 +906,64 @@ if (! ForeignText::quoted($antwort['zitat'], $seite->body)) { /* erfunden: verwe
 - **Antwort:** muss dem Schema entsprechen, sonst `AiException`. Deren Text ist fest und darf in der Oberfläche erscheinen. Im Protokoll stehen nur Anbieter, Grund und Status.
 - **Interne Hosts, Proxy und Tests:** wie beim sicheren Abruf oben; auch `Http::fake()` wirkt hier nicht.
 
+### PDF lesen
+
+Text und Lage der Wörter aus einem PDF (#650), mit dem Programm `pdftotext` auf dem eigenen Server (Systempaket `poppler-utils`). Kein Dokument verlässt den Server, kein Inhalt steht im Protokoll.
+
+```php
+try {
+    $pdf = PdfText::read($request->file('dokument')->getRealPath());
+} catch (PdfUnreadable $e) {
+    return back()->withErrors(['dokument' => $e->getMessage()]);   // fester Text, `reason` nennt den Grund
+}
+$pdf->isScan();                  // mehr als die Hälfte der Seiten ohne lesbaren Text
+$pdf->text();                    // ganzer Text, Absätze mit Leerzeile getrennt
+$pdf->pages[0]->lines();         // Zeilen mit Wörtern: text, left, top, right, bottom in Punkten
+```
+
+- **Grenzen** unter `eduksx.pdf`: Dateigrösse, Seiten, Ausgabe, Zeit und Speicher. Wird eine überschritten, gibt es eine Meldung und keinen Text, nie nur einen Teil.
+- **Programm fehlt:** Das Modul läuft weiter, `PdfText::available()` ist `false`. Mit `eduksx.pdf.enabled` warnt die Systemseite. Anderer Pfad: `EDUKSX_PDFTOTEXT`.
+- **Grosse Dateien** gehören in die Warteschlange. Texterkennung für Scans ist nicht enthalten (#687).
+
+### Wiederholte API-Anfragen
+
+Sendet ein Programm dieselbe Anfrage nochmals, weil die Antwort ausblieb, soll nichts doppelt entstehen (#655, API-Standard B3). Migration: `eduksx-idempotency-migrations`.
+
+```php
+Route::post('orders', …)->middleware(['eduksx.service-token:demo:orders.write', 'eduksx.idempotency:required']);   // Kopfzeile ist Pflicht
+Route::post('notes', …)->middleware(['auth', 'can:create,App\Models\Note', 'eduksx.idempotency']);                  // Kopfzeile ist freiwillig
+```
+
+- **Kopfzeile:** `Idempotency-Key` mit einer UUID. Die Wiederholung erhält 24 Stunden lang dieselbe Antwort mit `Idempotent-Replayed: true`.
+- **Reihenfolge:** nach Anmeldung und Rechten, auch nach dem Recht auf den einzelnen Datensatz. Bei der Wiederholung läuft der Controller nicht mehr: Was er prüft oder protokolliert, fehlt dann.
+- **Gespeichert** ist die Antwort verschlüsselt, alles andere nur als Prüfwert. Antworten mit besonders schützenswertem Scope bewahrt der Core nie auf. Enthält eine Antwort ein Geheimnis, z. B. ein
+  neues Token, ruft der Controller `IdempotencyKeys::withoutAnswer($request)` auf. Die Wiederholung erhält dann 409 `idempotent_response_unavailable` und löst nichts aus.
+- **Grenze:** Bricht der Server mitten in der Anfrage ab, ist der Schlüssel nach `eduksx.idempotency.lock_seconds` wieder frei. Wo das nicht genügt, hält eine Regel der Datenbank Doppeltes auf.
+
+### MCP-Server für KI-Assistenten
+
+Grundgerüst, damit Assistenten Inhalte eines Moduls lesen (#651, API-Standard D5). Das Modul installiert `laravel/mcp` ab 1.2 und setzt `eduksx.mcp.available`; eingeschaltet wird mit der Einstellung `mcp.enabled`, ab Werk aus.
+
+```php
+McpServer::route('mcp', GlossaryServer::class);                  // routes/ai.php
+McpServer::route('mcp', RegistryServer::class, token: true);     // nur mit Token eines Servicekontos oder Dienstes
+
+final class ListTerms extends ReadTool
+{
+    protected string $name = 'glossary_list_terms';              // beginnt mit dem Modulschlüssel
+
+    public function dataClasses(): array { return [DataClass::Public]; }
+
+    protected function read(Request $request): array { return app(Terms::class)->list($request->get('q')); }   // derselbe Service wie die API
+}
+```
+
+- **Personendaten:** nur mit `scope()` und nur für Werkzeuge in `eduksx.mcp.personal_tools`. Jeder Zugriff steht im Protokoll der Servicekonten, ohne Eingabe. Besonders schützenswerte Daten nie.
+- **Fremde Texte:** mit `UntrustedContent::mark()` kennzeichnen, damit der Assistent sie nicht als Anweisung liest.
+- **Resources und Prompts** von `laravel/mcp` prüft der Core nicht; nur für feste, öffentliche Texte verwenden.
+- **PostgreSQL mit Zeilenschutz:** zusätzlich `->middleware('eduksx.organization')`.
+- **Noch nicht enthalten:** Anmeldung von Personen und Werkzeuge, die schreiben.
+
 ### Spam-Schutz
 
 Für öffentliche Formulare wie Registrierung, Kontakt oder Vorschläge (#97). Das Modul ruft den Schutz nur dort auf, wo
@@ -1051,6 +1115,8 @@ $auskunft = PlatformAudit::confirmDisclosure($betrieb2, $vorgang);
 $antrag = AuditHolds::request($organizationId, $wer, AuditHolds::RELEASE, ['hold_id' => $hold]);   // Recht `access.audit.hold`
 AuditHolds::confirm($organizationId, $antrag, $zweitePerson);   // wirkt erst mit der Bestätigung einer zweiten Person (E76)
 ```
+
+**Export der Plattform (#683):** `AuditLog::platformExport()` nennt in `delete_by`, bis wann die Datei gelöscht sein muss. Der Core legt sie nirgends ab; das Modul zeigt das Datum beim Herunterladen an.
 
 **Geschützten Wert einzeln anzeigen (#556):** `Access\ProtectedValues` prüft das Leserecht der Feldgruppe (`read_protected` oder
 `read_sensitive`), schreibt genau einen Eintrag mit Feld und Zweck und liest erst dann den Wert. Lässt sich der Eintrag nicht schreiben,

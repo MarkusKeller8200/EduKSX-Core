@@ -7,10 +7,16 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 ## [Unveröffentlicht]
 
 ### Hinzugefügt
+- **Wiederholte API-Anfragen (#655):** Mit der Middleware `eduksx.idempotency` läuft eine Anfrage mit der Kopfzeile `Idempotency-Key` höchstens einmal; die Wiederholung erhält 24 Stunden lang
+  dieselbe Antwort. Der Core bewahrt sie verschlüsselt auf. Antworten mit besonders schützenswertem Scope nie, andere auf Wunsch nicht (`IdempotencyKeys::withoutAnswer()`).
+  **Migration:** Tag `eduksx-idempotency-migrations`. **Im Modul:** Middleware nach Anmeldung und Rechten einreihen, auch nach dem Recht auf den einzelnen Datensatz; eigene Lösung entfernen.
+- **Grundgerüst für MCP-Server (#651):** `Mcp\McpServer` und `Mcp\ReadTool` geben KI-Assistenten lesenden Zugriff, ab Werk aus, mit Begrenzung und Schalter in den Einstellungen. Personendaten nur mit
+  Scope und je Werkzeug freigegeben, besonders schützenswerte nie. Noch nicht enthalten: Anmeldung von Personen und Werkzeuge, die schreiben. **Im Modul:** `laravel/mcp` ab 1.2 selbst installieren.
+- **PDF lesen (#650):** `Pdf\PdfText` liefert Text und Lage der Wörter je Seite und erkennt Scans, mit festen Grenzen und Meldungen. Texterkennung ist nicht enthalten (#687).
+  **Im Betrieb:** Paket `poppler-utils` installieren; die Systemseite meldet, wenn es fehlt.
 - **Referenzlisten (#676):** Länder, Sprachen, Kantone, Gemeinden und Ortschaften als Tabellen; `eduksx:referenzdaten` liest das Datenpaket der Suite ein. Eigene Einträge und die
   Aktivierung je Organisation bleiben, gelöscht wird nichts. **Migration:** Tag `eduksx-reference-migrations`, nur für Module, die eine Liste brauchen. Führt das Modul schon eine
   Tabelle mit einem dieser Namen, zuerst die Übernahme planen.
-
 - **Vergessene Passwörter von Lernenden (#677):** Die Lehrperson gibt das Zurücksetzen am Gerät mit einer Kennzahl frei, das Kind setzt das neue Passwort selbst
   (`Accounts\StudentPasswords`). Je Klasse, ab Werk aus. **Migration:** Tag `eduksx-student-password-migrations`. **Im Modul:** Rechte `accounts.student_password_switch` und
   `accounts.student_password_confirm`, Seiten am Gerät und für die Lehrperson, vorher die Folgenabschätzung nachführen.
@@ -34,8 +40,12 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Mail-Protokoll (#680):** höchstens 90 Tage, auch wenn `eduksx.mail_log.retention_days` mehr nennt.
 - **Entschiedene Rollenanträge (#679):** Sie werden neu nach 30 Tagen gelöscht statt nach einem Jahr; `eduksx.role_requests.retention_days` ist auf 30 begrenzt. Der Nachweis bleibt im
   Sicherheitsprotokoll.
-- **Offene Anträge verfallen (#678):** Ein Antrag auf eine Rolle gilt 30 Tage, danach lässt er sich nicht mehr bestätigen; 30 Tage später wird er gelöscht. Der Nachweis bleibt im
-  Sicherheitsprotokoll. `eduksx.role_requests.valid_days` steht neu auf 30 statt 7 und ist auf 30 begrenzt. Beim ersten täglichen Lauf verfallen auch ältere offene Anträge.
+- **Rollenanträge (#678):** Offene Anträge verfallen nach 30 statt 7 Tagen, verfallene löscht der Zeitplan nach weiteren 30 Tagen (`eduksx.role_requests.expired_retention_days`). Mehr als 30 Tage gelten nie.
+  **Im Modul:** Wer die Konfiguration veröffentlicht hat, behält den alten Wert und ändert `valid_days` selbst.
+- **Export des Plattformprotokolls (#683):** `AuditLog::platformExport()` nennt in `delete_by`, bis wann die Datei gelöscht sein muss (7 Tage). **Im Modul:** Datum beim Herunterladen anzeigen.
+
+### Behoben
+- **Tests mit Speichergrenze (#684):** Eine Endlosschleife im Mutationstest bricht jetzt selbst ab und füllt nicht mehr den Runner.
 
 ## [0.21.0] – 2027-01-01
 

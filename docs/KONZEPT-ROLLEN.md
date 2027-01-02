@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-02 (Version 1.78; 1.77 ist in Version 0.21.0 enthalten; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-02 (Version 1.79; 1.78 ist für Version 0.22.0 gebaut; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1139,7 +1139,7 @@ Sicherheitsprotokoll der Plattform: Lesen der Einträge ohne Organisation (Core 
 | g Abgelehnte Entscheide ohne gültige Organisation | Sie bleiben im Protokoll der Plattform und tragen das Merkmal `organization_invalid`; der ungültige Wert wird nie gespeichert. Wiederholungen werden wie bisher zusammengefasst (F81 d) | Im Test (Core #343, F96) |
 | h Auskunft zu Plattformrollen | Die Auskunft nimmt die Einträge `access.platform.*` über die Zuweisungen des Kontos dazu; das Protokoll erhält kein neues Feld. Die Zeile der Zuweisung bleibt mindestens so lange wie die Einträge, die Auskunft sagt, ob sie vollständig ist, und nennt nie die Kennung der beantragenden oder bestätigenden Person. Löst F84 b für das Protokoll | Im Test (Core #343, F96) |
 | i Mit Ident | Vergibt Ident Plattformrollen, setzt es d bei der Vergabe durch; der Core prüft beim Zugriff aus dem Token. Bis dahin weist der Befehl des Betriebs die verbotene Kombination selbst ab | Offen (mit den Plattformrollen in Ident) |
-| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Der Core legt keine Exportdatei ab: Sie entsteht beim Abruf und geht direkt an die Person. Speichert ein Modul sie trotzdem, legt es Frist und Löschung fest (F96 d). Test je Kategorie: #683. Bestätigung der Fristen durch die Fachperson **ZU PRÜFEN** | Im Test (Core #683) |
+| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Die Exportdatei gilt 7 Tage (F149 b, ändert F96 d). Bestätigung der Fristen **ZU PRÜFEN** | Im Test (Core #683); Bestätigung Offen |
 | l Folgenabschätzung | Um das Protokoll der Plattform und die Tabelle der Plattformrollen ergänzt (Risiken 35 bis 40, O23 bis O25); löst F84 c. Hülle und Halt (F80 d) bleiben offen | Im Test (#333); F80 d Offen |
 
 ## Entscheide 1.34
@@ -1160,7 +1160,7 @@ Kein neuer Entscheid; Festlegung: F96. Umsetzungsstand der Punkte aus RO16:
 | PP8 `organization_invalid` | Merkmal bei abgelehntem Entscheid mit ungültiger Organisation, der Wert nie | Im Test (Core #343) |
 | PP9 Auskunft zu Plattformrollen | Auskunft enthält die Einträge zu den Plattformrollen des Kontos | Im Test (Core #343) |
 | PP10 Karenz mit Ident | setzt Ident bei der Vergabe durch | Offen (Ident) |
-| PP11 Fristen und Exportdatei | Einträge ohne Organisation folgen den Fristen ihrer Kategorie wie die einer Schule; der Core speichert keine Exportdatei, eine gespeicherte liegt beim Modul (#683) | Im Test (Core #683) |
+| PP11 Frist der Exportdatei | 7 Tage, der Export nennt das Datum; löschen muss das Modul bzw. die Person (F149 b) | Im Test (Core #683) |
 | PP12 Klärung vor Betrieb | Schalter `EDUKSX_PLATFORM_AUDIT_ENABLED`, ab Werk aus | Offen (Klärung) |
 
 ## Entscheide 1.35
@@ -2095,7 +2095,7 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | F147 b | **Andere Personen:** ersetzt; Kennungen einzelner Kinder in Zuweisungen nie mit Wert. Sperren zum Schutz anderer hinterlassen in der Auskunft und in ihrem Protokolleintrag keine Spur (DB-Standard B2b AS2 bis AS4) | Im Test (Core #658) |
 | F147 c | **Zwei Fassungen:** Die Administration sieht nur ihre Organisation, nicht den Anbieter einer Verknüpfung, nicht die Anmeldeumgebungen. Niemand erstellt als Administration eine Auskunft über sich selbst | Im Test (Core #658) |
 | F147 d | **Nachweis:** Jede Ausgabe und jeder abgewiesene Versuch stehen im Sicherheitsprotokoll, 5 Jahre, ohne Inhalt | Im Test (Core #658) |
-| F147 e | **Papierkorb:** 30 Tage, einstellbar nur in der Umgebung. Sehen verlangt das Recht der Art, Wiederherstellen dazu ein eigenes der Administration (neu mit F149 f); bei eingeschränkter Bearbeitung nur sehen | Im Test (Core #657) |
+| F147 e | **Papierkorb:** 30 Tage, einstellbar nur in der Umgebung. Sehen verlangt das Recht der Art, Wiederherstellen dazu ein eigenes der Administration (neu mit F150 f); bei eingeschränkter Bearbeitung nur sehen | Im Test (Core #657) |
 | F147 f | **Inhaltsregeln:** ab Werk nur melden, keine Meldeadresse (Entscheid Markus 01.01.2027, Kachel «Nein, Module entfernen ihre Adresse»); Trusted Types dabei (Kachel «Jetzt, ab Werk nur melden») | Im Test (Core #659) |
 
 ## Entscheide 1.77
@@ -2109,20 +2109,32 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 
 ## Entscheide 1.78
 
-**Folge-Issues aus EduKSX-Architektur 0.12.0.** Auftrag von Markus vom 02.01.2027, alle Issues ohne Dritte freizugeben und umzusetzen (Core #676 bis #683, #686). Die Regeln der Administrationsseiten sind dort per Kachel beschlossen (KONZEPT-ADMINSEITEN §4.3). Eine unabhängige Datenschutzprüfung hat #677, #679 bis #681 und #686 am 02.01.2027 gelesen: nichts Blockierendes, sieben Auflagen, alle umgesetzt.
+**Bausteine für Module und kleine Punkte, Version 0.22.0.** Auftrag von Markus vom 02.01.2027. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 02.01.2027 gelesen: ein blockierender und drei wichtige Befunde, alle behoben.
 
 | Nr. | Festlegung | Status |
 | --- | --- | --- |
-| E130 | Neue Rechte für Lernende: `accounts.student_password_switch` und `accounts.student_password_confirm`. Jede Administrationsseite hat ihr eigenes Recht, Schritte teils ein zweites (`manage_ability`); zwei Seiten teilen sich keines | Im Test (Core #677, #679 bis #681) |
-| F149 a | **Rollenanträge:** Offene verfallen nach 30 Tagen, entschiedene und verfallene sind nach weiteren 30 Tagen gelöscht. Der Grund kommt aus einer festen Auswahl und entfällt mit dem Entscheid | Im Test (Core #678, #679) |
-| F149 b | **Laufende Organisation:** Die Seiten zeigen nur die Organisation der Anfrage. Nennt das Modul für das Konto eine andere, antworten sie mit 403 | Im Test (Core #679) |
-| F149 c | **Keine Eingaben in der Sitzung:** Nach einem Fehler gehen nur die Meldungen zurück, nie die Eingaben | Im Test (Core #679 bis #681) |
-| F149 d | **Auskunft:** Identität geprüft, zweite Person bei besonders schützenswerten oder zurückgehaltenen Angaben und ab Rang 2, auch wenn sie erst nach dem Gesuch dazukommen. Die Datei entsteht nur in der Antwort. Der Entscheid über die Herausgabe steht im Protokoll. Ohne gültiges Datum der Folgenabschätzung gesperrt, auch in der API | Im Test (Core #681) |
-| F149 e | **Vertretung:** Gesuche einer Vertretung weist die Seite ab, weil der Core Sperren gegenüber der Vertretung nicht kennt (DB-Standard B2b AS5). Sie laufen ausserhalb | Im Test (Core #681) |
-| F149 f | **Papierkorb** (ändert F147 e): Wiederherstellen verlangt `eduksx.trash.restore_ability`, allein in einer eigenen Rolle, die keine Vorlage vergibt. Seite und API prüfen dasselbe | Im Test (Core #681) |
-| F149 g | **Kleine Zahlen:** Die Löschvorschau zeigt 1 bis 4 als «< 5» und das älteste Datum nur als Monat und Jahr ab 5 Personen | Im Test (Core #681) |
-| F149 h | **Nur die neuste Freigabe gilt:** Eine Freigabe an einem Gerät hebt ältere desselben Kontos auf. Ohne Funktionsadresse der Schule gibt es keine | Im Test (Core #677) |
-| F149 i | **Adresse aus Ident:** Nur eine angeforderte Adresse kann als entzogen gelten. An eine entzogene gehen keine Meldungen zu Passkeys und Anmeldung | Im Test (Core #686) |
+| E130 | Keine neuen Rechte. Die Wiederholung einer Anfrage und die Werkzeuge für KI-Assistenten stützen sich auf die Rechte der Route bzw. auf Scopes | Im Test (Core #651, #655) |
+| F149 a | **Rollenanträge:** Offene verfallen nach 30 Tagen, verfallene werden nach weiteren 30 Tagen gelöscht. Entschiedene behalten ihre Frist | Im Test (Core #678) |
+| F149 b | **Export des Plattformprotokolls** (PP11, ändert F96 d): Der Core legt die Datei nirgends ab und nennt das Datum, bis zu dem sie gelöscht sein muss, 7 Tage nach API-Standard C9. Jede Kategorie ohne Organisation hat eine Frist, ein Test hält das fest | Im Test (Core #683) |
+| F149 c | **Wiederholte Anfragen:** ganze Antwort verschlüsselt, 24 Stunden (Entscheid Markus 02.01.2027, Kachel «Ganze Antwort, verschlüsselt»). Ausgenommen sind Antworten mit besonders schützenswertem Scope und solche, die das Modul ausnimmt: Dort bleibt nur, dass die Anfrage ausgeführt ist | Im Test (Core #655) |
+| F149 d | **KI-Assistenten:** ab Werk aus, nur lesend. Personendaten nur mit Scope, je Werkzeug freigegeben und mit Eintrag im Protokoll; besonders schützenswerte Daten nie. Die Anmeldung von Personen und schreibende Werkzeuge brauchen je einen eigenen Entscheid (API-Standard D5) | Im Test (Core #651) |
+
+## Entscheide 1.79
+
+**Folge-Issues aus EduKSX-Architektur 0.12.0.** Auftrag von Markus vom 02.01.2027, alle Issues ohne Dritte freizugeben und umzusetzen (Core #676, #677, #679 bis #681, #686; #678, #682 und #683 siehe 1.78). Die Regeln der Administrationsseiten sind dort per Kachel beschlossen (KONZEPT-ADMINSEITEN §4.3). Eine unabhängige Datenschutzprüfung hat #677, #679 bis #681 und #686 am 02.01.2027 gelesen: nichts Blockierendes, sieben Auflagen, alle umgesetzt.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E131 | Neue Rechte für Lernende: `accounts.student_password_switch` und `accounts.student_password_confirm`. Jede Administrationsseite hat ihr eigenes Recht, Schritte teils ein zweites (`manage_ability`); zwei Seiten teilen sich keines | Im Test (Core #677, #679 bis #681) |
+| F150 a | **Rollenanträge** (ändert F149 a): Auch entschiedene sind nach 30 Tagen gelöscht, mehr gilt nie. Der Grund kommt aus einer festen Auswahl und entfällt mit dem Entscheid | Im Test (Core #679) |
+| F150 b | **Laufende Organisation:** Die Seiten zeigen nur die Organisation der Anfrage. Nennt das Modul für das Konto eine andere, antworten sie mit 403 | Im Test (Core #679) |
+| F150 c | **Keine Eingaben in der Sitzung:** Nach einem Fehler gehen nur die Meldungen zurück, nie die Eingaben | Im Test (Core #679 bis #681) |
+| F150 d | **Auskunft:** Identität geprüft, zweite Person bei besonders schützenswerten oder zurückgehaltenen Angaben und ab Rang 2, auch wenn sie erst nach dem Gesuch dazukommen. Die Datei entsteht nur in der Antwort. Der Entscheid über die Herausgabe steht im Protokoll. Ohne gültiges Datum der Folgenabschätzung gesperrt, auch in der API | Im Test (Core #681) |
+| F150 e | **Vertretung:** Gesuche einer Vertretung weist die Seite ab, weil der Core Sperren gegenüber der Vertretung nicht kennt (DB-Standard B2b AS5). Sie laufen ausserhalb | Im Test (Core #681) |
+| F150 f | **Papierkorb** (ändert F147 e): Wiederherstellen verlangt `eduksx.trash.restore_ability`, allein in einer eigenen Rolle, die keine Vorlage vergibt. Seite und API prüfen dasselbe | Im Test (Core #681) |
+| F150 g | **Kleine Zahlen:** Die Löschvorschau zeigt 1 bis 4 als «< 5» und das älteste Datum nur als Monat und Jahr ab 5 Personen | Im Test (Core #681) |
+| F150 h | **Nur die neuste Freigabe gilt:** Eine Freigabe an einem Gerät hebt ältere desselben Kontos auf. Ohne Funktionsadresse der Schule gibt es keine | Im Test (Core #677) |
+| F150 i | **Adresse aus Ident:** Nur eine angeforderte Adresse kann als entzogen gelten. An eine entzogene gehen keine Meldungen zu Passkeys und Anmeldung | Im Test (Core #686) |
 
 ## Ausblick
 

@@ -89,9 +89,10 @@ return [
         'roles' => [],                          // z. B. ['admin', 'school_head', 'special_needs']
         'request_ability' => null,              // Recht zum Beantragen, z. B. 'users.manage'
         'confirm_ability' => null,              // Recht zum Bestätigen/Ablehnen, z. B. 'roles.confirm'
-        'valid_days' => 30,                     // höchstens 30; verfallene Anträge werden nach 30 Tagen gelöscht (#678)
+        'valid_days' => 30,                     // offener Antrag verfällt (#678), höchstens 30
         'approver_role_days' => 7,              // wer die eigene Rolle erst so kurz hat, bestätigt nicht
-        'retention_days' => 30,                 // entschiedene und verfallene Anträge, höchstens 30 (#679)
+        'retention_days' => 30,                 // entschiedene Anträge löschen, höchstens 30 (#679)
+        'expired_retention_days' => 30,         // verfallene Anträge löschen (#678), nie später als die entschiedenen
         'table' => 'role_requests',
     ],
 
@@ -522,6 +523,44 @@ return [
         'timeout' => 10,                        // Sekunden je Zustellung, höchstens 30
         'batch' => 200,                         // je Empfänger und Lauf
         'retention_days' => 30,                 // zugestellte; aufgegebene mindestens 90 Tage
+    ],
+
+    /*
+    | Wiederholte API-Anfragen (#655, API-Standard B3): Middleware `eduksx.idempotency[:required]` je Route, Antworten verschlüsselt und
+    | 24 Stunden. `lock_seconds`: So lange gilt eine Anfrage höchstens als laufend; länger als die längste Anfrage einstellen.
+    | `max_bytes`: grössere Antworten werden nicht aufbewahrt. Tabelle: php artisan vendor:publish --tag=eduksx-idempotency-migrations
+    */
+    'idempotency' => [
+        'lock_seconds' => 120,
+        'max_bytes' => 1048576,
+    ],
+
+    /*
+    | MCP-Server für KI-Assistenten (#651, API-Standard D5): `available` sagt, dass das Modul einen hat; die Einstellung `mcp.enabled`
+    | schaltet ihn ein, ab Werk aus. Begrenzung je Minute: je Token und je Herkunft. `personal_tools`: Werkzeuge mit Personendaten, je
+    | einzeln freigegeben und nur mit Vertrag zur Auftragsbearbeitung (API C4). Braucht das Paket laravel/mcp ab 1.2.
+    */
+    'mcp' => [
+        'available' => false,
+        'per_minute' => 60,
+        'per_minute_origin' => 300,
+        'personal_tools' => [],                 // z. B. ['registry_list_classes']
+    ],
+
+    /*
+    | PDF lesen (#650): `Pdf\PdfText::read()` mit dem Programm pdftotext (Paket poppler-utils) auf dem eigenen Server. `enabled` nur für
+    | die Systemseite: Dort steht dann, ob das Programm fehlt. Wird eine Grenze überschritten, gibt es keinen Text, nie nur einen Teil.
+    | `min_characters`: Seiten mit weniger Zeichen gelten als ohne Text (Scan).
+    */
+    'pdf' => [
+        'enabled' => false,
+        'pdftotext' => env('EDUKSX_PDFTOTEXT', 'pdftotext'),
+        'max_bytes' => 52428800,
+        'max_pages' => 500,
+        'max_output_bytes' => 20971520,         // Text mit Lage der Wörter, rund 180 000 Wörter; belegt etwa das Dreifache an Arbeitsspeicher
+        'seconds' => 30,
+        'memory_mb' => 512,
+        'min_characters' => 25,
     ],
 
     /*

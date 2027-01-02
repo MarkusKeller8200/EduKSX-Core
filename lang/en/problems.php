@@ -25,4 +25,9 @@ return [
     'step_up_required' => 'Confirmation with the second factor required.',
     'processing_restricted' => 'Processing of this record is restricted.',
     'purpose_missing' => 'Please choose a purpose from the list.',
+    'idempotency_key_missing' => 'Idempotency-Key is missing.',
+    'idempotency_key_invalid' => 'Idempotency-Key is invalid.',
+    'idempotency_key_reused' => 'Idempotency-Key belongs to a different request.',
+    'idempotency_key_in_use' => 'The first request is still running.',
+    'idempotent_response_unavailable' => 'The response is no longer available.',
 ];

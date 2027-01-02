@@ -25,4 +25,9 @@ return [
     'step_up_required' => 'Bestätigung mit dem zweiten Faktor nötig.',
     'processing_restricted' => 'Die Bearbeitung dieses Datensatzes ist eingeschränkt.',
     'purpose_missing' => 'Bitte einen Zweck aus der Liste wählen.',
+    'idempotency_key_missing' => 'Idempotency-Key fehlt.',
+    'idempotency_key_invalid' => 'Idempotency-Key ist ungültig.',
+    'idempotency_key_reused' => 'Idempotency-Key gehört zu einer anderen Anfrage.',
+    'idempotency_key_in_use' => 'Die erste Anfrage läuft noch.',
+    'idempotent_response_unavailable' => 'Die Antwort ist nicht mehr abrufbar.',
 ];

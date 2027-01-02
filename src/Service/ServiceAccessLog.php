@@ -193,6 +193,16 @@ final class ServiceAccessLog
     }
 
     /**
+     * Läuft diese Anfrage mit einem besonders schützenswerten Recht?
+     *
+     * @internal für die Middleware `eduksx.idempotency`: Eine solche Antwort wird nie aufbewahrt
+     */
+    public static function sensitiveAccess(Request $request): bool
+    {
+        return is_array($request->attributes->get(self::PENDING));
+    }
+
+    /**
      * Feld für die Organisation, sobald die Migration ausgeführt ist.
      *
      * @return array{organization_id?: string}
@@ -352,7 +362,8 @@ final class ServiceAccessLog
         return $account === '' || ! DB::table(self::table())->where('service_account_id', $account)->whereIn('action', self::ADMINISTRATION)->where('result', 'ok')->where('created_at', '>=', $limit)->exists();
     }
 
-    private static function isSensitive(string $scope): bool
+    /** @internal auch für lesende MCP-Werkzeuge (#651) */
+    public static function isSensitive(string $scope): bool
     {
         return array_filter(self::abilities($scope), fn (array $definition): bool => ($definition['sensitive'] ?? false) !== false) !== [];
     }

@@ -69,6 +69,27 @@ final class SecurityRetentionTest extends TestCase
         $this->assertSame(4, DB::table('security_events')->count(), 'ohne Wirkung kein Nachweis');
     }
 
+    /** PP11 (#683): Auch ohne Organisation hat jede Kategorie ihre Frist; einen Tag davor bleibt der Eintrag, einen Tag danach ist er leer. */
+    public function test_jede_kategorie_ohne_organisation_hat_ihre_frist(): void
+    {
+        $actions = ['security' => 'auth.login_failed', ...array_flip(array_reverse(array_filter(SecurityRetention::PREFIXES, fn (string $category): bool => $category !== 'security')))];
+        $this->assertEqualsCanonicalizing(array_keys(SecurityRetention::DAYS), array_keys($actions), 'jede Kategorie ist geprüft');
+        foreach (SecurityRetention::DAYS as $category => $days) {
+            foreach (['alt' => $days + 1, 'neu' => $days - 1] as $age => $back) {
+                $this->travel(-$back)->days();
+                SecurityLog::step($actions[$category].(preg_match('/[._]$/', $actions[$category]) === 1 ? 'geprueft' : ''), null, 'ok', null, ['age' => $age, 'category' => $category], null, Actor::system());
+                $this->travelBack();
+            }
+        }
+
+        $this->assertSame(count($actions), SecurityLog::prune());
+
+        $left = DB::table('security_events')->whereNull('erased_at')->where('action', '<>', 'security_log.pruned')->pluck('details')->map(fn (mixed $d): array => (array) json_decode((string) $d, true));
+        $this->assertSame(['neu'], $left->pluck('age')->unique()->values()->all());
+        $this->assertEqualsCanonicalizing(array_keys($actions), $left->pluck('category')->all());
+        $this->assertTrue(SecurityLog::verify()['valid']);
+    }
+
     /** K4: Hüllen am Anfang der Kette werden entfernt; die Kette beginnt beim ältesten Eintrag mit Inhalt. */
     public function test_huellen_am_anfang_werden_entfernt(): void
     {

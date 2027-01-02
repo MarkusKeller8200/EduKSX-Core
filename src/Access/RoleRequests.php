@@ -26,8 +26,8 @@ use Illuminate\Validation\ValidationException;
  * 3. Beim Bestätigen in einer Transaktion neu gelesen und gesperrt: Antrag offen, Zielperson aktiv mit unveränderter
  *    Rolle, antragstellende Person aktiv und weiterhin mit `request_ability`.
  * 4. Verfall nach `valid_days` (30, höchstens 30; #678) bzw. sobald die antragstellende Person gesperrt wird oder das Recht verliert
- *    (`expireRequestedBy`); entschiedene und verfallene Anträge
- *    werden nach `retention_days` (30, höchstens 30) gelöscht (`prune`).
+ *    (`expireRequestedBy`); entschiedene Anträge werden nach `retention_days` (30, höchstens 30; #679) gelöscht, verfallene nach
+ *    `expired_retention_days` (30), nie später als die entschiedenen (`prune`).
  * 5. Der Grund kommt aus der festen Auswahl {@see RoleRequest::REASONS} (#679, Adminseiten E2-2). Er steht weder im Sicherheitsprotokoll
  *    noch in der Historie und ist mit dem Entscheid oder Verfall gelöscht.
  *
@@ -222,7 +222,10 @@ final class RoleRequests
     {
         $days = min(Assignments::REQUEST_DAYS, max(1, $days ?? (int) config('eduksx.role_requests.retention_days', Assignments::REQUEST_DAYS)));
 
-        return RoleRequest::query()->whereIn('status', ['approved', 'rejected', 'expired'])->where('decided_at', '<', now()->subDays($days))->delete();
+        $expired = min($days, max(1, (int) config('eduksx.role_requests.expired_retention_days', Assignments::REQUEST_DAYS)));
+
+        return (int) RoleRequest::query()->whereIn('status', ['approved', 'rejected', 'expired'])->where('decided_at', '<', now()->subDays($days))->delete()
+            + (int) RoleRequest::query()->where('status', 'expired')->where('decided_at', '<', now()->subDays($expired))->delete();
     }
 
     /**

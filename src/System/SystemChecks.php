@@ -18,6 +18,7 @@ use EduKSX\Core\Events\IdentReconciliation;
 use EduKSX\Core\Federation\EmergencyAccess;
 use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\MailRedirect;
+use EduKSX\Core\Pdf\PdfText;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\ModuleList;
 use EduKSX\Core\Retention\RetentionRun;
@@ -41,7 +42,8 @@ use Throwable;
  * service_accounts (Servicekonten ohne verantwortliche Person, #398), modules (ungültige Einträge der Modulliste, #522),
  * browser_permissions (Seiten mit Mikrofon oder Standort, #531, #562),
  * commands (Funktionsadresse für heikle Befehle, #555), content_policy (Inhaltsregeln des Browsers, #530, #659), rest_register (Ruheregister, #559),
- * outbox (ausgehende Ereignisse, #591), trash (Papierkorb, #657), admin_pages (gesperrte Auskunft, unlesbare Archivangebote, #681).
+ * outbox (ausgehende Ereignisse, #591), trash (Papierkorb, #657), admin_pages (gesperrte Auskunft, unlesbare Archivangebote, #681),
+ * pdf (PDF lesen, #650).
  * Eigene Prüfungen im Modul:
  *
  *     SystemChecks::register('suchindex', fn () => [SystemCheck::ok('Daten', 'Suchindex', 'zuletzt 18.12.2026 03:00')]);
@@ -54,7 +56,7 @@ use Throwable;
  */
 final class SystemChecks
 {
-    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox', 'admin_pages'];
+    public const BUILT_IN = ['app_key', 'debug', 'url', 'secure_cookies', 'database', 'storage', 'mail', 'queue', 'health', 'backup', 'erasure', 'rest_register', 'platform_audit', 'emergency_accounts', 'service_accounts', 'commands', 'modules', 'browser_permissions', 'content_policy', 'trash', 'alerts', 'outbox', 'admin_pages', 'pdf'];
 
     /** @var array<string, Closure(): (SystemCheck|list<SystemCheck>)> */
     private static array $custom = [];
@@ -209,6 +211,8 @@ final class SystemChecks
             'trash' => self::trash(),
             'admin_pages' => self::adminPages(),
             'outbox' => self::outbox(),
+            'pdf' => config('eduksx.pdf.enabled') !== true ? [] : [PdfText::available() ? SystemCheck::ok('Dateien', 'PDF lesen', 'pdftotext ist installiert')
+                : SystemCheck::warning('Dateien', 'PDF lesen', 'Das Programm pdftotext fehlt (Paket poppler-utils) oder lässt sich nicht starten: Text aus PDF lässt sich nicht lesen.')],
             default => throw new InvalidArgumentException("Keine eingebaute Prüfung «{$name}»."),
         };
     }
