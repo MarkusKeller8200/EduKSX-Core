@@ -152,6 +152,8 @@ use EduKSX\Core\Mail\MailConnections;
 use EduKSX\Core\Mail\MailLog;
 use EduKSX\Core\Mail\MailRedirect;
 use EduKSX\Core\Mail\Transport\ConnectionTransport;
+use EduKSX\Core\Mcp\GuardMcpServer;
+use EduKSX\Core\Mcp\McpServer;
 use EduKSX\Core\Platform\Health;
 use EduKSX\Core\Platform\Manifest;
 use EduKSX\Core\Platform\Metrics;
@@ -223,6 +225,9 @@ final class CoreServiceProvider extends ServiceProvider
             }
             if (Federation::enabled()) {
                 Federation::register($settings);
+            }
+            if (McpServer::available()) {
+                McpServer::register($settings);
             }
             if (SchoolAppearance::enabled()) {
                 SchoolAppearance::register($settings);
@@ -610,6 +615,7 @@ final class CoreServiceProvider extends ServiceProvider
 
         $this->app->make('router')->aliasMiddleware('eduksx.service-token', AuthenticateServiceToken::class);
         $this->app->make('router')->aliasMiddleware('eduksx.idempotency', HandleIdempotency::class);
+        $this->app->make('router')->aliasMiddleware('eduksx.mcp', GuardMcpServer::class);
         $this->app->make('router')->aliasMiddleware('eduksx.organization', ScopeToOrganization::class);
         // nach Anmeldung, Claim von Ident und Token eines Dienstes, vor den Modellen aus der Adresse (#566); nur wenn das Modul den
         // Datenbankkontext eingerichtet hat, sonst bleibt die Reihenfolge, wie sie ist
