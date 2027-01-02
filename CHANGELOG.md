@@ -6,6 +6,23 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- **Wiederholte API-Anfragen (#655):** Mit der Middleware `eduksx.idempotency` läuft eine Anfrage mit der Kopfzeile `Idempotency-Key` höchstens einmal; die Wiederholung erhält 24 Stunden lang
+  dieselbe Antwort. Der Core bewahrt sie verschlüsselt auf. Antworten mit besonders schützenswertem Scope nie, andere auf Wunsch nicht (`IdempotencyKeys::withoutAnswer()`).
+  **Migration:** Tag `eduksx-idempotency-migrations`. **Im Modul:** Middleware nach Anmeldung und Rechten einreihen, auch nach dem Recht auf den einzelnen Datensatz; eigene Lösung entfernen.
+- **Grundgerüst für MCP-Server (#651):** `Mcp\McpServer` und `Mcp\ReadTool` geben KI-Assistenten lesenden Zugriff, ab Werk aus, mit Begrenzung und Schalter in den Einstellungen. Personendaten nur mit
+  Scope und je Werkzeug freigegeben, besonders schützenswerte nie. Noch nicht enthalten: Anmeldung von Personen und Werkzeuge, die schreiben. **Im Modul:** `laravel/mcp` ab 1.2 selbst installieren.
+- **PDF lesen (#650):** `Pdf\PdfText` liefert Text und Lage der Wörter je Seite und erkennt Scans, mit festen Grenzen und Meldungen. Texterkennung ist nicht enthalten (#687).
+  **Im Betrieb:** Paket `poppler-utils` installieren; die Systemseite meldet, wenn es fehlt.
+
+### Geändert
+- **Rollenanträge (#678):** Offene Anträge verfallen nach 30 statt 7 Tagen, verfallene löscht der Zeitplan nach weiteren 30 Tagen (`eduksx.role_requests.expired_retention_days`).
+  **Im Modul:** Wer die Konfiguration veröffentlicht hat, behält den alten Wert und ändert `valid_days` selbst.
+- **Export des Plattformprotokolls (#683):** `AuditLog::platformExport()` nennt in `delete_by`, bis wann die Datei gelöscht sein muss (7 Tage). **Im Modul:** Datum beim Herunterladen anzeigen.
+
+### Behoben
+- **Tests mit Speichergrenze (#684):** Eine Endlosschleife im Mutationstest bricht jetzt selbst ab und füllt nicht mehr den Runner.
+
 ## [0.21.0] – 2027-01-01
 
 ### Hinzugefügt

@@ -1,6 +1,6 @@
 # Konzept: Rollen und Berechtigungen (#147)
 
-Stand: 2027-01-01 (Version 1.77, enthalten in Version 0.21.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
+Stand: 2027-01-02 (Version 1.78, für Version 0.22.0; Festlegungen der Etappen 2a bis 2c ergänzt) · Status: **BESCHLOSSEN** (Konzept), Umsetzung in Etappen
 
 Verbindlichkeit nach `docs/KONZEPT-VORLAGE.md`: Das Grundkonzept ist **BESCHLOSSEN** (Markus, 16.12.2026).
 Version 1.2 präzisiert die Sicherheits- und Implementierungsvorgaben im Auftrag von Markus vom 16.12.2026.
@@ -1139,7 +1139,7 @@ Sicherheitsprotokoll der Plattform: Lesen der Einträge ohne Organisation (Core 
 | g Abgelehnte Entscheide ohne gültige Organisation | Sie bleiben im Protokoll der Plattform und tragen das Merkmal `organization_invalid`; der ungültige Wert wird nie gespeichert. Wiederholungen werden wie bisher zusammengefasst (F81 d) | Im Test (Core #343, F96) |
 | h Auskunft zu Plattformrollen | Die Auskunft nimmt die Einträge `access.platform.*` über die Zuweisungen des Kontos dazu; das Protokoll erhält kein neues Feld. Die Zeile der Zuweisung bleibt mindestens so lange wie die Einträge, die Auskunft sagt, ob sie vollständig ist, und nennt nie die Kennung der beantragenden oder bestätigenden Person. Löst F84 b für das Protokoll | Im Test (Core #343, F96) |
 | i Mit Ident | Vergibt Ident Plattformrollen, setzt es d bei der Vergabe durch; der Core prüft beim Zugriff aus dem Token. Bis dahin weist der Befehl des Betriebs die verbotene Kombination selbst ab | Offen (mit den Plattformrollen in Ident) |
-| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Die Frist der Exportdatei legt das Modul fest (F96 d). Bestätigung der Fristen **ZU PRÜFEN** | Offen |
+| k Aufbewahrung | Einträge ohne Organisation folgen den Fristen ihrer Kategorie (E40); Lesen, Auskunft und Export der Plattform stehen selbst im Protokoll. Frist und Löschung der Exportdatei wie beim Export einer Schule (F81 e). Die Exportdatei gilt 7 Tage (F149 b, ändert F96 d). Bestätigung der Fristen **ZU PRÜFEN** | Im Test (Core #683); Bestätigung Offen |
 | l Folgenabschätzung | Um das Protokoll der Plattform und die Tabelle der Plattformrollen ergänzt (Risiken 35 bis 40, O23 bis O25); löst F84 c. Hülle und Halt (F80 d) bleiben offen | Im Test (#333); F80 d Offen |
 
 ## Entscheide 1.34
@@ -1160,7 +1160,7 @@ Kein neuer Entscheid; Festlegung: F96. Umsetzungsstand der Punkte aus RO16:
 | PP8 `organization_invalid` | Merkmal bei abgelehntem Entscheid mit ungültiger Organisation, der Wert nie | Im Test (Core #343) |
 | PP9 Auskunft zu Plattformrollen | Auskunft enthält die Einträge zu den Plattformrollen des Kontos | Im Test (Core #343) |
 | PP10 Karenz mit Ident | setzt Ident bei der Vergabe durch | Offen (Ident) |
-| PP11 Frist der Exportdatei | liegt beim Modul | Offen |
+| PP11 Frist der Exportdatei | 7 Tage, der Export nennt das Datum; löschen muss das Modul bzw. die Person (F149 b) | Im Test (Core #683) |
 | PP12 Klärung vor Betrieb | Schalter `EDUKSX_PLATFORM_AUDIT_ENABLED`, ab Werk aus | Offen (Klärung) |
 
 ## Entscheide 1.35
@@ -2106,6 +2106,18 @@ Kachel am 28.12.2026. Die Punkte F140 a bis h hat der Core bei der Umsetzung und
 | --- | --- | --- |
 | F148 a | **Meldung ohne Mailversand** (ergänzt F136 f): Gibt der Versandweg nichts hinaus, warnen Befehl und Systemseite. Schritte mit zwei Personen werden in der Produktion abgewiesen, auch bei Notfallkonten und bei den Notausgängen in F136 i, wie ohne Funktionsadresse (Entscheid Markus 01.01.2027, Kachel «Abweisen»). Ein Notfallkonto sperren geht weiterhin immer (F136 g). Die Meldung zum Stichtag der Plattformrollen gilt ohne Mailversand als nicht gesendet und wird beim nächsten Lauf wiederholt | Im Test (Core #667, #672) |
 | F148 b | **Tage in Protokoll und Halt** (ergänzt F146 c): Filter und Zeitraum eines Halts zählen ganze Tage in der Zeitzone der Schule. Ein bestätigter Halt behält die Einträge, die er erfasst hat; ein offener Antrag gilt ab dem Update in Schweizer Zeit. Zeitpunkte erscheinen weiterhin in UTC | Im Test (Core #669) |
+
+## Entscheide 1.78
+
+**Bausteine für Module und kleine Punkte, Version 0.22.0.** Auftrag von Markus vom 02.01.2027. Eine unabhängige Datenschutzprüfung hat die Umsetzung am 02.01.2027 gelesen: ein blockierender und drei wichtige Befunde, alle behoben.
+
+| Nr. | Festlegung | Status |
+| --- | --- | --- |
+| E130 | Keine neuen Rechte. Die Wiederholung einer Anfrage und die Werkzeuge für KI-Assistenten stützen sich auf die Rechte der Route bzw. auf Scopes | Im Test (Core #651, #655) |
+| F149 a | **Rollenanträge:** Offene verfallen nach 30 Tagen, verfallene werden nach weiteren 30 Tagen gelöscht. Entschiedene behalten ihre Frist | Im Test (Core #678) |
+| F149 b | **Export des Plattformprotokolls** (PP11, ändert F96 d): Der Core legt die Datei nirgends ab und nennt das Datum, bis zu dem sie gelöscht sein muss, 7 Tage nach API-Standard C9. Jede Kategorie ohne Organisation hat eine Frist, ein Test hält das fest | Im Test (Core #683) |
+| F149 c | **Wiederholte Anfragen:** ganze Antwort verschlüsselt, 24 Stunden (Entscheid Markus 02.01.2027, Kachel «Ganze Antwort, verschlüsselt»). Ausgenommen sind Antworten mit besonders schützenswertem Scope und solche, die das Modul ausnimmt: Dort bleibt nur, dass die Anfrage ausgeführt ist | Im Test (Core #655) |
+| F149 d | **KI-Assistenten:** ab Werk aus, nur lesend. Personendaten nur mit Scope, je Werkzeug freigegeben und mit Eintrag im Protokoll; besonders schützenswerte Daten nie. Die Anmeldung von Personen und schreibende Werkzeuge brauchen je einen eigenen Entscheid (API-Standard D5) | Im Test (Core #651) |
 
 ## Ausblick
 
