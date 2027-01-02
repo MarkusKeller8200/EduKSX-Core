@@ -4,7 +4,11 @@ namespace EduKSX\Core\Http\Controllers;
 
 use EduKSX\Core\Admin\AdminPages;
 use EduKSX\Core\Admin\Pages\PageContent;
+use EduKSX\Core\Problem\ProblemException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Seiten der Etappen 2 bis 4 (#679 bis #681): Daten und Schritte aus {@see AdminPages::CONTENT}. Recht, frische Bestätigung und `no-store`
@@ -26,7 +30,22 @@ final class AdminPageStepsController
     {
         $page = self::page($request);
         $content = self::content($page);
-        $result = $content->step($request, (string) $request->route('step'));
+        $step = (string) $request->route('step');
+        $manage = AdminPages::manageAbility($page);
+        if ($manage !== null) {
+            Gate::authorize($manage);
+        }
+        try {
+            $result = $content->step($request, $step);
+        } catch (ProblemException $e) {
+            if ($e->errors === [] || ($request->expectsJson() && ! $request->header('X-Inertia'))) {
+                throw $e;
+            }
+            throw ValidationException::withMessages($e->errors);
+        }
+        if ($result instanceof Response) {
+            return $result;
+        }
         if ($request->expectsJson() && ! $request->header('X-Inertia')) {
             return response()->json(['done' => true, 'result' => $result]);
         }

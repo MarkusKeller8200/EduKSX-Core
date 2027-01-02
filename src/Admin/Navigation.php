@@ -136,7 +136,8 @@ final class Navigation
             $items = $group === AdminPages::ADMINISTRATION ? self::accessPages($request) : [];
             foreach (AdminPages::enabled() as $page) {
                 if (AdminPages::PAGES[$page][0] === $group) {
-                    $items[] = ['id' => 'eduksx.'.$page, 'label' => AdminPages::label($page), 'href' => '/'.AdminPages::path($page), 'ability' => AdminPages::ability($page)];
+                    $items[] = ['id' => 'eduksx.'.$page, 'label' => AdminPages::label($page), 'href' => '/'.AdminPages::path($page), 'ability' => AdminPages::ability($page)]
+                        + (($visible = isset(AdminPages::CONTENT[$page]) ? AdminPages::CONTENT[$page]::allowed($request) : null) !== null ? ['visible' => $visible] : []);
                 }
             }
             $items = [...$items, ...(self::$added[$group] ?? [])];

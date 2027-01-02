@@ -819,10 +819,11 @@ final class CoreServiceProvider extends ServiceProvider
         if (AdminPages::enabled() !== []) {
             Route::middleware(AdminPages::middleware())->group(function (): void {
                 foreach (AdminPages::enabled() as $page) {
-                    $steps = AdminPages::steps($page);
-                    if ($steps !== []) {
-                        Route::post(AdminPages::path($page).'/{step}', [AdminPageStepsController::class, 'step'])->whereIn('step', $steps)->defaults('page', $page)
-                            ->middleware(['eduksx.throttle:eduksx-admin-'.str_replace('_', '-', $page).'-step,30', 'eduksx.admin-page:'.$page, 'eduksx.step-up'])->name(AdminPages::routeName($page).'.step');
+                    foreach (AdminPages::steps($page) as $step) {
+                        $reads = in_array($step, AdminPages::CONTENT[$page]::reading(), true);
+                        Route::post(AdminPages::path($page).'/'.$step, [AdminPageStepsController::class, 'step'])->defaults('page', $page)->defaults('step', $step)
+                            ->middleware(['eduksx.throttle:eduksx-admin-'.str_replace('_', '-', $page).'-step,30', 'eduksx.admin-page:'.$page, ...($reads ? [] : ['eduksx.step-up'])])
+                            ->name(AdminPages::routeName($page).'.'.$step);
                     }
                     $content = isset(AdminPages::CONTENT[$page]);
                     Route::get(AdminPages::path($page), $content ? [AdminPageStepsController::class, 'show'] : [AdminPagesController::class, $page])->defaults('page', $page)

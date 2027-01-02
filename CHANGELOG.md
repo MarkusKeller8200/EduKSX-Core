@@ -20,8 +20,11 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/), Versione
 - **Administrationsseiten, Etappe 2 (#679):** «Benutzer und Konten», «Rollenanträge», «Servicekonten» und «Einstellungen» als gemeinsame Seiten mit Schritten, ab Werk aus
   (`eduksx.admin_pages`, README). Ein Rollenantrag nennt dort einen Grund aus fester Auswahl; er ist mit dem Entscheid gelöscht. **Migration:** Tag
   `eduksx-role-request-migrations`.
+- **Administrationsseiten, Etappe 3 (#680):** «Sicherungen», «Mail», «Sicherheitsprotokoll», «Warteschlange» und «Laufzeit», ab Werk aus. **Im Modul, sobald «Warteschlange» an
+  ist:** wiederholbare Aufträge sowie Lösch- und Sperraufträge mit `Admin\FailedJobs` melden.
 
 ### Geändert
+- **Mail-Protokoll (#680):** höchstens 90 Tage, auch wenn `eduksx.mail_log.retention_days` mehr nennt.
 - **Entschiedene Rollenanträge (#679):** Sie werden neu nach 30 Tagen gelöscht statt nach einem Jahr; `eduksx.role_requests.retention_days` ist auf 30 begrenzt. Der Nachweis bleibt im
   Sicherheitsprotokoll.
 - **Offene Anträge verfallen (#678):** Ein Antrag auf eine Rolle gilt 30 Tage, danach lässt er sich nicht mehr bestätigen; 30 Tage später wird er gelöscht. Der Nachweis bleibt im

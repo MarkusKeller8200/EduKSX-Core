@@ -8,6 +8,7 @@ use EduKSX\Core\Admin\AdminPages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Daten und Schritte einer gemeinsamen Administrationsseite (KONZEPT-ADMINSEITEN §4.3, Etappen 2 bis 4). Recht der Seite, frische
@@ -17,6 +18,9 @@ use Illuminate\Validation\ValidationException;
  */
 abstract class PageContent
 {
+    /** Hat die Seite ein zweites Recht für ihre Schritte (`manage_ability`)? */
+    public const MANAGED = false;
+
     /** @return array<string, mixed> */
     abstract public function data(Request $request): array;
 
@@ -24,6 +28,18 @@ abstract class PageContent
     public static function steps(): array
     {
         return [];
+    }
+
+    /** @return list<string> Schritte, die nur lesen und darum keine frische Bestätigung verlangen */
+    public static function reading(): array
+    {
+        return [];
+    }
+
+    /** Eigene Prüfung des Rechts, wo es nicht im Manifest steht; null = das Gate entscheidet. */
+    public static function allowed(Request $request): ?bool
+    {
+        return null;
     }
 
     /**
@@ -37,11 +53,11 @@ abstract class PageContent
     }
 
     /**
-     * Schritt ausführen. Rückgabe: null = nichts zu zeigen; eine Liste steht nur in dieser Antwort.
+     * Schritt ausführen. Rückgabe: null = nichts zu zeigen; eine Liste steht nur in dieser Antwort; eine Antwort ist z. B. eine Datei.
      *
-     * @return array<string, mixed>|null
+     * @return array<string, mixed>|Response|null
      */
-    public function step(Request $request, string $step): ?array
+    public function step(Request $request, string $step): array|Response|null
     {
         abort(404);
     }

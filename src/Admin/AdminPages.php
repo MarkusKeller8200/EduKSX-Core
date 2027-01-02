@@ -3,6 +3,7 @@
 namespace EduKSX\Core\Admin;
 
 use Closure;
+use EduKSX\Core\Access\AccessAdministration;
 use EduKSX\Core\Access\AccessGates;
 use EduKSX\Core\Access\AccessManifest;
 use EduKSX\Core\Module;
@@ -46,7 +47,7 @@ use LogicException;
  *   lassen keine Anfrage an fremde Server zu; `resources/js/api-console.js` richtet beide Darstellungen sicher ein (ADS14).
  *
  * - Die Seiten der Etappen 2 bis 4 ({@see CONTENT}, #679 bis #681) haben zusätzlich Schritte: `POST <Adresse>/<Schritt>`, Route
- *   `eduksx.admin.<Seite>.step`, mit frischer Bestätigung. Mit `Accept: application/json` kommt das Ergebnis als JSON, sonst führt der
+ *   `eduksx.admin.<Seite>.<Schritt>`, mit frischer Bestätigung. Mit `Accept: application/json` kommt das Ergebnis als JSON, sonst führt der
  *   Schritt auf die Seite zurück. Was nur einmal erscheint (Token, Code), steht allein in dieser Antwort, nie in der Sitzung.
  *
  * @experimental
@@ -71,13 +72,18 @@ final class AdminPages
         'service_accounts' => [self::ADMINISTRATION, 'admin/servicekonten'],
         'settings' => [self::ADMINISTRATION, 'admin/einstellungen'],
         'system' => [self::SYSTEM, 'admin/system'],
+        'backups' => [self::SYSTEM, 'admin/sicherungen'],
+        'mail' => [self::SYSTEM, 'admin/mail'],
+        'security_log' => [self::SYSTEM, 'admin/sicherheitsprotokoll'],
+        'queue' => [self::SYSTEM, 'admin/warteschlange'],
         'environment' => [self::DEVELOPER, 'admin/umgebungsvariablen'],
         'schema' => [self::DEVELOPER, 'admin/datenbankschema'],
         'api' => [self::DEVELOPER, 'admin/api'],
+        'runtime' => [self::DEVELOPER, 'admin/laufzeit'],
     ];
 
     /** Seiten, die Angaben zur ganzen Instanz zeigen (ADS15). */
-    public const INSTANCE = ['system', 'environment', 'schema', 'settings'];
+    public const INSTANCE = ['system', 'environment', 'schema', 'settings', 'backups', 'mail', 'queue', 'runtime'];
 
     /**
      * Seiten der Etappen 2 bis 4 (#679 bis #681): Klasse mit Daten und Schritten. Jede hat ihr eigenes Recht, das keine andere Seite öffnet.
@@ -89,6 +95,11 @@ final class AdminPages
         'role_requests' => Pages\RoleRequestsPage::class,
         'service_accounts' => Pages\ServiceAccountsPage::class,
         'settings' => Pages\SettingsPage::class,
+        'backups' => Pages\BackupsPage::class,
+        'mail' => Pages\MailPage::class,
+        'security_log' => Pages\SecurityLogPage::class,
+        'queue' => Pages\QueuePage::class,
+        'runtime' => Pages\RuntimePage::class,
     ];
 
     /** Seiten, die immer eine frische Bestätigung mit dem zweiten Faktor verlangen (ADS7). */
@@ -137,7 +148,17 @@ final class AdminPages
     /** Recht, das die Seite öffnet. */
     public static function ability(string $page): string
     {
-        return (string) self::setting($page, 'ability');
+        return $page === 'security_log' ? AccessAdministration::AUDIT_READ : (string) self::setting($page, 'ability');
+    }
+
+    /**
+     * Zweites Recht der Seite (`manage_ability`), z. B. zum Ändern der Verbindungen oder zum Wiederholen eines Auftrags; null, wenn sie keines kennt.
+     *
+     * @internal
+     */
+    public static function manageAbility(string $page): ?string
+    {
+        return isset(self::CONTENT[$page]) && self::CONTENT[$page]::MANAGED ? (string) self::setting($page, 'manage_ability') : null;
     }
 
     public static function label(string $page): string
@@ -281,7 +302,9 @@ final class AdminPages
         $known = is_array($manifest['abilities'] ?? null) ? $manifest['abilities'] : [];
         foreach ($enabled as $page) {
             $ability = self::ability($page);
-            if ($ability === '' || ! isset($known[$ability])) {
+            if ($page === 'security_log') {
+                // Recht der Rechteverwaltung (`access.*`), nicht des Manifests: geprüft mit AccessAdmin (E3-5)
+            } elseif ($ability === '' || ! isset($known[$ability])) {
                 $problems[] = "Seite «{$page}»: Das Recht".($ability === '' ? '' : " «{$ability}»").' fehlt im Manifest (eduksx.access.abilities).';
             } elseif (in_array($page, self::INSTANCE, true) && ! self::reservedForOperator($manifest, $ability)) {
                 $problems[] = "Seite «{$page}» zeigt Angaben zur ganzen Instanz: «{$ability}» muss im Kontext platform gelten, oder das Modul bestätigt mit eduksx.admin_pages.single_organization, dass die Instanz genau eine Organisation führt.";
@@ -295,7 +318,7 @@ final class AdminPages
                         $problems[] = "Seite «{$page}» braucht ein eigenes Recht; «{$ability}» öffnet auch «{$other}».";
                     }
                 }
-                array_push($problems, ...self::CONTENT[$page]::problems($ability));
+                array_push($problems, ...self::CONTENT[$page]::problems($ability), ...self::manageProblems($manifest, $known, $page, $enabled));
             }
             if ((string) self::setting($page, 'view') === '') {
                 $problems[] = "Seite «{$page}»: Die Ansicht (view) fehlt.";
@@ -318,6 +341,27 @@ final class AdminPages
         }
 
         return $problems;
+    }
+
+    /**
+     * Das zweite Recht einer Seite steht ebenfalls im Manifest und öffnet keine Seite.
+     *
+     * @param  array<array-key, mixed>  $manifest
+     * @param  array<array-key, mixed>  $known
+     * @param  list<string>  $enabled
+     * @return list<string>
+     */
+    private static function manageProblems(array $manifest, array $known, string $page, array $enabled): array
+    {
+        $manage = self::manageAbility($page);
+
+        return match (true) {
+            $manage === null => [],
+            $manage === '' || ! isset($known[$manage]) => ["Seite «{$page}»: Das Recht für die Schritte (manage_ability) fehlt im Manifest (eduksx.access.abilities)."],
+            in_array($manage, array_map(self::ability(...), $enabled), true) => ["Seite «{$page}»: «{$manage}» (manage_ability) braucht ein eigenes Recht, das keine Seite öffnet."],
+            in_array($page, self::INSTANCE, true) && ! self::reservedForOperator($manifest, $manage) => ["Seite «{$page}»: «{$manage}» (manage_ability) muss im Kontext platform gelten, wie das Recht der Seite."],
+            default => [],
+        };
     }
 
     /**

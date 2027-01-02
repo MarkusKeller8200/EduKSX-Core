@@ -981,7 +981,7 @@ Seiten zur ganzen Instanz (`system`, `environment`, `schema`) verlangen ein Rech
 genügt mit `single_organization` ein Recht der Organisation. Tests im Modul: `assertAdminPagesConform()` und `assertSitemapComplete()`.
 
 **Seiten mit Schritten (#679, Etappen 2 bis 4):** Jede hat ihr eigenes Recht, das keine andere Seite öffnet. Schritte gehen als `POST <Adresse>/<Schritt>` (Route
-`eduksx.admin.<Seite>.step`) und verlangen eine frische Bestätigung. Mit `Accept: application/json` kommt `{"done": true, "result": …}`, sonst führt der Schritt auf die
+`eduksx.admin.<Seite>.<Schritt>`) und verlangen eine frische Bestätigung. Mit `Accept: application/json` kommt `{"done": true, "result": …}`, sonst führt der Schritt auf die
 Seite zurück. Was nur einmal erscheint (Token, Code), steht allein in dieser Antwort. Die Organisation nimmt der Core aus `OrganizationContext`; fehlt sie auf einer Instanz mit
 mehreren Organisationen, antwortet die Seite mit 403.
 
@@ -991,6 +991,19 @@ mehreren Organisationen, antwortet die Seite mit 403.
 | `role_requests` Rollenanträge | `role_requests.request_ability` oder `confirm_ability`; braucht `RoleRequestAccounts` und die Migration für den Grund | `request`, `approve`, `reject` |
 | `service_accounts` Servicekonten | `service_accounts.ability` | `create`, `token`, `rotate`, `revoke`, `scopes`, `enable`, `disable`, `responsible`, `deputy`, `deputy-remove`, `accept` |
 | `settings` Einstellungen (ganze Instanz) | eigenes Recht des Moduls | `save`, `secret` |
+| `backups` Sicherungen (ganze Instanz) | eigenes Recht des Moduls | keine; weder Download noch Dateinamen |
+| `mail` Mail (ganze Instanz) | eigenes Recht, Schritte mit `manage_ability`, Adressen maskiert nur mit `mail_recipients.read` | `create`, `update`, `default`, `activate`, `deactivate`, `delete`, `test` |
+| `security_log` Sicherheitsprotokoll | fest `access.audit.read` der Rechteverwaltung, nur im lokalen Betrieb mit `AccessAdmin`; kein `ability` nötig | `entries`, `subject`, `export` (Recht `access.audit.export`), je mit `purpose` und `case` |
+| `queue` Warteschlange (ganze Instanz) | eigenes Recht, Schritte mit `manage_ability` | `retry`, `discard` |
+| `runtime` Laufzeit (ganze Instanz) | eigenes Recht | keine; nie Werte der Umgebung |
+
+**Warteschlange (#680):** Das Modul meldet in `boot()`, was sich wiederholen lässt, und prüft davor Konto und Datensatz. Lösch- und Sperraufträge nennt es mit `protect()`; ohne diesen
+Aufruf lässt sich nichts verwerfen.
+
+```php
+FailedJobs::repeatable(SendInvitation::class, fn (SendInvitation $job): bool => Invitation::open()->whereKey($job->invitation)->exists());
+FailedJobs::protect([DeleteAccount::class, LockAccount::class]);   // leere Liste, wenn es keine gibt
+```
 
 ### Sicherheitsprotokoll
 
