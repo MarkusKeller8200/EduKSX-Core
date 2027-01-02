@@ -16,6 +16,7 @@
     },
     "conflict": {
         "anthropic-ai/sdk": "<1.25",
+        "laravel/mcp": "<1.2",
         "php-http/discovery": "<1.19",
         "web-auth/webauthn-lib": "<5.3.18"
     },
@@ -23,11 +24,13 @@
         "anthropic-ai/sdk": "KI-Aufrufe mit Claude, ab 1.25 (Ai\\ModelCall, #576)",
         "ext-sodium": "Löschregister, Protokollpaket und verschlüsselte Sicherungen (#276, #278)",
         "ext-zip": "Excel-Dateien (.xlsx) lesen und schreiben (Spreadsheet, #96)",
+        "laravel/mcp": "MCP-Server für KI-Assistenten, ab 1.2 (Mcp\\ReadTool, #651)",
         "web-auth/webauthn-lib": "Passkeys (WebAuthn) zur Anmeldung und als zweiter Faktor, ab 5.3.18 (Auth\\Passkeys, #351)"
     },
     "require-dev": {
         "anthropic-ai/sdk": "^1.25",
         "larastan/larastan": "^3.0",
+        "laravel/mcp": "^1.2",
         "laravel/pint": "^1.20",
         "orchestra/testbench": "^11.0",
         "phpat/phpat": "^0.12.5",

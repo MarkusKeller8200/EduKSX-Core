@@ -10,6 +10,7 @@ use EduKSX\Core\Security\PseudonymousKey;
 use EduKSX\Core\Service\IdentServiceTokens;
 use EduKSX\Core\Service\ServiceAccessLog;
 use EduKSX\Core\Service\ServiceAccounts;
+use EduKSX\Core\Service\ServiceAccountToken;
 use EduKSX\Core\Service\ServiceCaller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -35,14 +36,34 @@ final class AuthenticateServiceToken
     {
         // Laravel trennt Parameter am Doppelpunkt nicht, aber am Komma: Scope wieder zusammensetzen
         $needed = $scope === [] || $scope === [null] ? null : implode(',', array_filter($scope, 'is_string'));
+        [$caller, $token] = $this->identify($request, $needed);
+        ServiceAccessLog::record($request, $caller, $needed, $token);
+        if ($token !== null) {
+            $request->attributes->set('service_token', $token);
+        }
+        $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
+
+        $response = $next($request);
+        ServiceAccessLog::assertRecorded($request, $response);
+
+        return $response;
+    }
+
+    /**
+     * Wer aufruft, geprüft, aber noch ohne Eintrag zum Zugriff: Den schreibt, wer danach Daten herausgibt ({@see ServiceAccessLog::record()}).
+     *
+     * @internal auch für MCP-Server (#651), deren Werkzeuge je einen eigenen Scope verlangen
+     *
+     * @return array{0: ServiceCaller, 1: ServiceAccountToken|null}
+     *
+     * @throws ProblemException 401, 403, 429 oder 503
+     */
+    public function identify(Request $request, ?string $needed): array
+    {
         $realm = Module::key();
         $bearer = $request->bearerToken();
         if ($bearer !== null && IdentServiceTokens::supports($bearer)) {
-            $caller = $this->identCaller($bearer, $needed, $realm);
-            ServiceAccessLog::record($request, $caller, $needed);
-            $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
-
-            return self::answer($request, $next);
+            return [$this->identCaller($bearer, $needed, $realm), null];
         }
         $token = $this->accounts->authenticate($bearer, $needed);
         if ($token === null && $needed !== null && $this->accounts->lacksScope($bearer, $needed)) {
@@ -54,20 +75,8 @@ final class AuthenticateServiceToken
                 'Cache-Control' => 'no-store',
             ]);
         }
-        $caller = new ServiceCaller(ServiceCaller::ACCOUNT, (string) $token->account->getKey(), ServiceAccounts::current($token->account->scopes), $token->account->organization_id);
-        ServiceAccessLog::record($request, $caller, $needed, $token);
-        $request->attributes->set('service_token', $token);
-        $request->attributes->set(ServiceCaller::ATTRIBUTE, $caller);
 
-        return self::answer($request, $next);
-    }
-
-    private static function answer(Request $request, Closure $next): Response
-    {
-        $response = $next($request);
-        ServiceAccessLog::assertRecorded($request, $response);
-
-        return $response;
+        return [new ServiceCaller(ServiceCaller::ACCOUNT, (string) $token->account->getKey(), ServiceAccounts::current($token->account->scopes), $token->account->organization_id), $token];
     }
 
     /** Dienst mit Zugriffstoken von Ident: gültig, innerhalb des Abruflimits und mit dem verlangten Scope. */

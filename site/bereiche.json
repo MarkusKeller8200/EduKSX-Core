@@ -255,6 +255,18 @@
                 "grundlage": "KI-Werkzeuge KW11"
             }
         },
+        "Mcp": {
+            "schicht": "einstieg",
+            "kurz": "Grundgerüst für MCP-Server: Schalter, Begrenzung, lesende Werkzeuge",
+            "angebot": {
+                "titel": "Zugriff für KI-Assistenten",
+                "gruppe": "schnittstellen",
+                "pflicht": "bedingt",
+                "wenn": "es KI-Assistenten lesen lässt",
+                "text": "KI-Assistenten können freigegebene Inhalte lesen. Der Zugriff ist ab Werk aus, begrenzt und gibt nie besonders schützenswerte Daten heraus.",
+                "grundlage": "API D5"
+            }
+        },
         "System": {
             "schicht": "fach",
             "kurz": "Systemseite: Prüfungen, Umgebung, Versionen",
@@ -744,6 +756,11 @@
         },
         {
             "von": "CoreServiceProvider",
+            "nach": "Mcp",
+            "rueckbezug": false
+        },
+        {
+            "von": "CoreServiceProvider",
             "nach": "Platform",
             "rueckbezug": false
         },
@@ -1075,6 +1092,41 @@
         {
             "von": "Mail",
             "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Data",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Http",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Kern",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Problem",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Security",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Service",
+            "rueckbezug": false
+        },
+        {
+            "von": "Mcp",
+            "nach": "Settings",
             "rueckbezug": false
         },
         {

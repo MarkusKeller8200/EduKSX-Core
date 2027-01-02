@@ -536,6 +536,18 @@ return [
     ],
 
     /*
+    | MCP-Server für KI-Assistenten (#651, API-Standard D5): `available` sagt, dass das Modul einen hat; die Einstellung `mcp.enabled`
+    | schaltet ihn ein, ab Werk aus. Begrenzung je Minute: je Token und je Herkunft. `personal_tools`: Werkzeuge mit Personendaten, je
+    | einzeln freigegeben und nur mit Vertrag zur Auftragsbearbeitung (API C4). Braucht das Paket laravel/mcp ab 1.2.
+    */
+    'mcp' => [
+        'available' => false,
+        'per_minute' => 60,
+        'per_minute_origin' => 300,
+        'personal_tools' => [],                 // z. B. ['registry_list_classes']
+    ],
+
+    /*
     | Historie data_changes (DB-Standard A7, B2). Tabelle: php artisan vendor:publish --tag=eduksx-history-migrations
     */
     'history' => [
