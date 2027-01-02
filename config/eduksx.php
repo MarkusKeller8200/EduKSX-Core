@@ -526,6 +526,16 @@ return [
     ],
 
     /*
+    | Wiederholte API-Anfragen (#655, API-Standard B3): Middleware `eduksx.idempotency[:required]` je Route, Antworten verschlüsselt und
+    | 24 Stunden. `lock_seconds`: So lange gilt eine Anfrage höchstens als laufend; länger als die längste Anfrage einstellen.
+    | `max_bytes`: grössere Antworten werden nicht aufbewahrt. Tabelle: php artisan vendor:publish --tag=eduksx-idempotency-migrations
+    */
+    'idempotency' => [
+        'lock_seconds' => 120,
+        'max_bytes' => 1048576,
+    ],
+
+    /*
     | Historie data_changes (DB-Standard A7, B2). Tabelle: php artisan vendor:publish --tag=eduksx-history-migrations
     */
     'history' => [

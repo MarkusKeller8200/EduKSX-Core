@@ -52,6 +52,19 @@ final class DataClasses
             'source' => DataClass::Internal,
             'received_at' => DataClass::Internal,
         ],
+        'idempotency_keys' => [
+            'id' => DataClass::Internal,
+            'scope_key' => DataClass::Internal,       // Prüfwert mit App-Schlüssel
+            'organization_id' => DataClass::Internal,
+            'fingerprint' => DataClass::Internal,     // Prüfwert mit App-Schlüssel
+            'claim' => DataClass::Internal,
+            'status' => DataClass::Internal,
+            'locked_until' => DataClass::Internal,
+            'response_status' => DataClass::Internal,
+            'response' => DataClass::Sensitive,       // verschlüsselt; der Core kennt den Inhalt nicht, darum die höchste Klasse mit Personenbezug
+            'created_at' => DataClass::Internal,
+            'expires_at' => DataClass::Internal,
+        ],
         'event_outbox' => [
             'id' => DataClass::Internal,
             'event_id' => DataClass::Internal,

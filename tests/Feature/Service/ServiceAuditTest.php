@@ -121,6 +121,25 @@ final class ServiceAuditTest extends TestCase
         $this->assertSame(2, ServiceAccountAudit::query()->count());
     }
 
+    /** Besonders schützenswerte Antworten werden auch für Wiederholungen nie aufbewahrt (#655); jeder Abruf nennt seine Datensätze. */
+    public function test_sensitive_answer_is_never_kept_for_replay(): void
+    {
+        $this->loadMigrationsFrom(__DIR__.'/../../../database/migrations/idempotency');
+        $runs = 0;
+        Route::middleware(['eduksx.service-token:demo:health.read', 'eduksx.idempotency'])->post('/api/v1/dossiers', function (Request $request) use (&$runs): array {
+            $runs++;
+            ServiceAccessLog::records($request, [self::RECORD]);
+
+            return ['geheim' => true];
+        });
+        [$token] = $this->token();
+        $headers = ['Authorization' => 'Bearer '.$token, 'Idempotency-Key' => self::RECORD];
+        $this->postJson('/api/v1/dossiers', [], $headers)->assertOk();
+        $this->postJson('/api/v1/dossiers', [], $headers)->assertStatus(409)->assertJsonPath('code', 'idempotent_response_unavailable');
+        $this->assertNull(DB::table('idempotency_keys')->sole()->response);
+        $this->assertSame(1, $runs);
+    }
+
     public function test_sensitive_access_names_its_records_or_gives_nothing(): void
     {
         [$token, $account] = $this->token();

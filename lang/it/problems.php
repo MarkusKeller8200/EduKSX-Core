@@ -25,4 +25,9 @@ return [
     'step_up_required' => 'Conferma con il secondo fattore necessaria.',
     'processing_restricted' => 'Il trattamento di questo record è limitato.',
     'purpose_missing' => 'Scegliere uno scopo dall’elenco.',
+    'idempotency_key_missing' => 'Idempotency-Key mancante.',
+    'idempotency_key_invalid' => 'Idempotency-Key non valido.',
+    'idempotency_key_reused' => 'Idempotency-Key appartiene a un’altra richiesta.',
+    'idempotency_key_in_use' => 'La prima richiesta è ancora in corso.',
+    'idempotent_response_unavailable' => 'La risposta non è più disponibile.',
 ];
