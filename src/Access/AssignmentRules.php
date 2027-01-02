@@ -59,7 +59,7 @@ final class AssignmentRules
             || $assignment->organizationId === PlatformClaim::STATE_KEY) {
             $problems[] = 'Die Zielorganisation fehlt oder ist ungültig (R22).';
         }
-        $problems = [...$problems, ...self::roleProblems($assignment), ...self::scopeProblems($assignment)];
+        $problems = [...$problems, ...self::roleProblems($assignment), ...self::scopeProblems($assignment), ...SupplementaryRoles::formProblems($assignment)];
 
         if ($assignment->validUntil !== null && $assignment->validUntil <= $assignment->validFrom) {
             $problems[] = 'Das Ende liegt nicht nach dem Beginn.';
@@ -235,13 +235,16 @@ final class AssignmentRules
     /**
      * Ist die Zuweisung nach der Zuordnung dieses Moduls sensibel (E37, E43)? Ja, wenn die Funktionsrolle über ihre
      * Modulrollen ein Recht mit `sensitive` oder `approval` oder ein Recht `*.restrict_processing` gibt oder nach der
-     * Vorlage das Recht `access.audit.hold` hat (HI4, EA1). Was andere Module zuordnen, weiss nur die
+     * Vorlage das Recht `access.audit.hold` hat (HI4, EA1); eine Zusatzrolle immer (E133). Was andere Module zuordnen, weiss nur die
      * vergebende Stelle.
      *
      * @param  array<array-key, mixed>  $manifest  Berechtigungsmanifest des Moduls (`eduksx.access`, Schema 2)
      */
     public static function sensitive(Assignment $assignment, array $manifest): bool
     {
+        if (SupplementaryRoles::is($assignment->functionRole)) {
+            return true;   // immer mit zweiter Person, was auch immer das Manifest sagt (E133)
+        }
         // Halt und eingeschränkte Bearbeitung: immer mit zweiter Person (HI4, EA1; wie Ident)
         if ($assignment->functionRole !== null && AccessAdministration::grants($assignment->functionRole, AccessAdministration::AUDIT_HOLD)) {
             return true;

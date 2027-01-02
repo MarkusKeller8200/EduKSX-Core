@@ -66,6 +66,7 @@ final class RoleMapping
         $roles = self::table($manifest, 'roles');
         $template = self::table($manifest, 'function_roles');
         $own = CustomRole::of($manifest);
+        $supplementary = SupplementaryRoles::moduleRoles($manifest);
         $problems = [];
         foreach ($custom as $role => $moduleRoles) {
             if (! is_string($role) || ! (RoleCatalog::has($role) ? RoleCatalog::isAssignable($role) : array_key_exists($role, $own))) {
@@ -93,6 +94,9 @@ final class RoleMapping
                 $seen[$moduleRole] = true;
                 if (! in_array($moduleRole, self::strings($template[$role] ?? null), true) && self::hasSystemAbility($manifest, $moduleRole)) {
                     $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» enthält ein Recht der Schutzklasse «system»; die Schule vergibt sie nicht.";
+                }
+                if (! SupplementaryRoles::is($role) && in_array($moduleRole, $supplementary, true)) {
+                    $problems[] = "Rolle «{$role}»: Die Modulrolle «{$moduleRole}» gehört nur einer Zusatzrolle (E133).";
                 }
                 $reason = AccessRole::mappingProblem($manifest, $role, $moduleRole);
                 if ($reason !== null) {

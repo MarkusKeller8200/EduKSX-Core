@@ -230,6 +230,9 @@ final class GuestAccess
             if (self::excluded($functionRole)) {
                 throw new InvalidArgumentException('Lernende erhalten vorerst keinen Zugang ohne Konto; er bleibt abgebenden Lehrpersonen und Eltern vorbehalten (E80).');
             }
+            if (SupplementaryRoles::is($functionRole)) {
+                throw new InvalidArgumentException('Eine Zusatzrolle gibt es nur für ein Konto mit zweitem Faktor, nie für einen Zugang ohne Konto (E133).');
+            }
             self::assertScopes($scopes);
             if ($basis === null || preg_match(self::BASIS_PATTERN, $basis) !== 1) {
                 throw new InvalidArgumentException('Ein Zugang mit Funktionsrolle nennt die Grundlage als Verweis ohne Leerzeichen, höchstens 100 Zeichen (E49).');

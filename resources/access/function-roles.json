@@ -1,5 +1,5 @@
 {
-    "version": 1,
+    "version": 2,
     "basis_required_areas": [
         "provider",
         "external",
@@ -421,6 +421,16 @@
             "key": "transition.administration_head",
             "label": "Leitung abgebende Schulverwaltung",
             "parent": "transition.administration",
+            "kind": "role",
+            "area": "transition",
+            "assignable": true,
+            "optional": true,
+            "basis_required": true
+        },
+        {
+            "key": "transition.delivery_reviewer",
+            "label": "Prüfung der eigenen Lieferung",
+            "parent": "transition",
             "kind": "role",
             "area": "transition",
             "assignable": true,

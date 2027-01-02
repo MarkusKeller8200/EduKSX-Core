@@ -29,9 +29,11 @@ use EduKSX\Core\Access\RestRegister;
 use EduKSX\Core\Access\RestRegisterReleased;
 use EduKSX\Core\Access\ReviewDesk;
 use EduKSX\Core\Access\RoleRequests;
+use EduKSX\Core\Access\SupplementaryRoles;
 use EduKSX\Core\Accounts\AccountManagement;
 use EduKSX\Core\Accounts\AccountRequests;
 use EduKSX\Core\Accounts\IdentReturn;
+use EduKSX\Core\Accounts\ManagedAccounts;
 use EduKSX\Core\Accounts\PasskeyAccounts;
 use EduKSX\Core\Accounts\PasskeyRequirement;
 use EduKSX\Core\Accounts\ProfileRefresh;
@@ -290,6 +292,8 @@ final class CoreServiceProvider extends ServiceProvider
         SecurityLog::forgetting(ProfileRefresh::forgetAccount(...), 'profile-refresh');
         SignInNotices::usableUsing(ProfileRefresh::addressUsable(...));
         FederatedLogin::profileTakenUsing(ProfileRefresh::provisioned(...));
+        SupplementaryRoles::secondFactorUsing(fn (string $organizationId, string $account): bool => $this->app->bound(ManagedAccounts::class)
+            && $this->app->make(ManagedAccounts::class)->account($account, $organizationId)?->secondFactor === true);   // E133, #698
         Event::listen(IdentityLinkChanged::class, function (IdentityLinkChanged $event): void {
             if (! $event->linked && IdentAccounts::isIdentIssuer($event->issuer)) {
                 ProfileRefresh::unlinked($event->accountId);   // FA9, #686

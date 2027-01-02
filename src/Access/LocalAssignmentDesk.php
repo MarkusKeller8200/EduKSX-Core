@@ -29,7 +29,8 @@ final class LocalAssignmentDesk implements AssignmentDesk
 
     public function roles(AccessActor $who): array
     {
-        $roles = [...RoleCatalog::assignable(), ...array_keys(CustomRoles::parents($who->organizationId))];
+        // eine Zusatzrolle braucht den Geltungsbereich ihrer Grundzuweisung; das Modul beantragt sie (Assignments::requestSupplement())
+        $roles = [...array_diff(RoleCatalog::assignable(), SupplementaryRoles::keys()), ...array_keys(CustomRoles::parents($who->organizationId))];
         sort($roles);
 
         return array_combine($roles, $roles);

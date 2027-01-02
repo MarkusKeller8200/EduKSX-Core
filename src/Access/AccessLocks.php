@@ -22,7 +22,8 @@ use LogicException;
  * Regeln:
  *
  * - Die Sperre steht sofort im lokalen Sperrstand ({@see AccessState}) und wirkt auf laufende Sitzungen. Zuweisungen
- *   bleiben unverändert gespeichert; mit dem Entsperren gelten sie wieder.
+ *   bleiben unverändert gespeichert; mit dem Entsperren gelten sie wieder. Ausnahme: Eine Zusatzrolle ({@see SupplementaryRoles})
+ *   endet, sobald ihre Grundzuweisung nicht mehr gilt (E133).
  * - Eine gesperrte Rolle sperrt auch die Rollen darunter. Zuweisungen an unabhängige Rollen bleiben wirksam.
  * - `org_admin` und die Einträge darüber lassen sich nicht als Rolle sperren (F26): Sonst sperrt sich die
  *   Organisation aus. Einzelne Zuweisungen und Konten von Organisations-Admins lassen sich sperren (E69).
@@ -66,6 +67,7 @@ final class AccessLocks
             }
             AccessState::record($organizationId, AccessState::ROLE, 'locked', $role);
             self::log('access.role.suspended', $organizationId, ['role' => $role], $by);
+            Assignments::endUnsupported($organizationId, null, $by);
         });
     }
 
@@ -166,6 +168,7 @@ final class AccessLocks
             }
             AccessState::record($organizationId, AccessState::ACCOUNT, 'locked', $subject);
             self::log('access.account.suspended', $organizationId, ['account' => $subject], $by);
+            Assignments::endUnsupported($organizationId, $subject, $by);
             if ($last !== null) {
                 self::log('access.assignment.last_admin_suspended', $organizationId, ['assignment_id' => $last], null);
             }

@@ -70,6 +70,10 @@ final class AssignmentReviewCommand extends Command
             return self::FAILURE;
         }
         $result = AssignmentReview::run();
+        $supplements = Assignments::endUnsupported(null, null, 'system');
+        if ($supplements > 0) {
+            $this->line("Zusatzrollen ohne Grundzuweisung beendet: {$supplements}.");
+        }
         $violations = AssignmentReview::reportViolations();
         $pruned = Assignments::prune();
         Assignments::closeExpired();

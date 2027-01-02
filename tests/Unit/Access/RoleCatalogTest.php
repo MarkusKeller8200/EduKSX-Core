@@ -9,15 +9,15 @@ use PHPUnit\Framework\TestCase;
 /** Katalog der Funktionsrollen (docs/KONZEPT-ROLLEN.md «Schlüssel», «Rollenkatalog»; #148). Je Test die geprüfte Regel. */
 final class RoleCatalogTest extends TestCase
 {
-    /** Rollenkatalog: 101 Einträge, 15 Bereiche, 84 zuweisbare Grundrollen, 30 optional. */
+    /** Rollenkatalog: 102 Einträge, 15 Bereiche, 85 zuweisbare Grundrollen, 31 optional. */
     public function test_catalog_has_the_counts_of_the_concept(): void
     {
         $all = RoleCatalog::all();
 
-        $this->assertCount(101, $all);
+        $this->assertCount(102, $all);
         $this->assertCount(15, RoleCatalog::areas());
-        $this->assertCount(84, RoleCatalog::assignable());
-        $this->assertCount(30, array_filter($all, fn (array $entry): bool => $entry['optional']));
+        $this->assertCount(85, RoleCatalog::assignable());
+        $this->assertCount(31, array_filter($all, fn (array $entry): bool => $entry['optional']));
         $this->assertSame(['key' => 'person', 'label' => 'Person mit Zugang', 'parent' => null, 'kind' => 'root', 'area' => null, 'assignable' => false, 'optional' => false, 'basis_required' => false], $all['person']);
     }
 

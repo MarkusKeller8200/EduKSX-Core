@@ -125,6 +125,13 @@ final class Assignments
             self::authorize($grantor, AccessAdministration::ASSIGNMENTS_CREATE, $assignment);
             self::assertAssignable($assignment);
             self::assertRoleOpen($assignment);
+            if (SupplementaryRoles::isBase($assignment->functionRole)) {
+                self::endUnsupported($organizationId, $assignment->subject, self::SYSTEM);   // eine beendete Zusatzrolle lebt mit der neuen Grundrolle nicht auf
+            }
+            if (SupplementaryRoles::is($assignment->functionRole) && self::same($grantor, $assignment->subject)) {
+                throw new AssignmentRefused(['Eine Zusatzrolle beantragt niemand für sich selbst (E133).'], StepReason::OwnAccount);
+            }
+            self::assertSupported($assignment);
             $held = self::heldRoles($organizationId, $assignment->subject, null);
             $problems = self::combination($assignment, $held);
             if ($problems !== []) {
@@ -235,6 +242,7 @@ final class Assignments
             if ($assignment->delegatedFrom === null || (bool) $row->sensitive) {
                 self::authorize($approver, AccessAdministration::APPROVALS_APPROVE, $assignment);
             }
+            self::assertSupported($assignment);
             $second = $approver;
             foreach ([(string) $row->requested_by_id, $assignment->subject, $assignment->substituteFor] as $party) {
                 $second = $party !== null && self::same($approver, $party) ? $party : $second;
@@ -327,6 +335,7 @@ final class Assignments
                 self::authorize($by, AccessAdministration::ASSIGNMENTS_SUSPEND, $assignment);
             }
             self::assertAssignable($assignment);
+            self::assertSupported($assignment);
             AccessState::record((string) $row->organization_id, AccessState::ASSIGNMENT, 'unlocked', (string) $row->id);
 
             // kontrolliert reaktiviert heisst auch überprüft (F28): sonst sperrt der nächste Lauf sie wieder
@@ -556,7 +565,8 @@ final class Assignments
      * Was für dieses Konto in dieser Organisation jetzt gilt: genehmigt, nicht gesperrt, nicht entzogen, innerhalb der
      * Gültigkeit (Beginn inklusiv, Ende exklusiv). Ist das Konto im Sperrstand gesperrt, gilt nichts; ist die Rolle oder
      * eine Rolle darüber gesperrt, gilt die Zuweisung nicht ({@see AccessLocks}). Eine Delegation gilt nur, solange
-     * ihre Quellzuweisung gilt und das Konto der Inhaberin bzw. des Inhabers nicht gesperrt ist.
+     * ihre Quellzuweisung gilt und das Konto der Inhaberin bzw. des Inhabers nicht gesperrt ist, eine Zusatzrolle nur neben
+     * ihrer Grundzuweisung ({@see SupplementaryRoles}).
      *
      * @return array<string, Assignment> ID der Zuweisung → Zuweisung
      */
@@ -583,7 +593,8 @@ final class Assignments
             }
         }
 
-        return $out;
+        // eine Zusatzrolle gilt nur, solange ihre Grundzuweisung gilt (E133)
+        return array_filter($out, fn (Assignment $assignment): bool => SupplementaryRoles::supported($assignment, $out));
     }
 
     /** Gilt die Quellzuweisung einer Delegation zu diesem Zeitpunkt (wirksam, nicht gesperrt, Konto nicht gesperrt)? Ohne Delegation: ja. */
@@ -640,6 +651,90 @@ final class Assignments
             ]);
             self::log('access.delegation.ended', $organizationId, (string) $row->id, $by);
         }
+    }
+
+    /**
+     * Zusatzrolle zu einer bestehenden Grundzuweisung beantragen (E133, {@see SupplementaryRoles}): Konto, Organisation und
+     * Geltungsbereich kommen aus der Grundzuweisung. Immer ein Antrag; wirksam wird er mit approve() durch eine zweite Person.
+     *
+     * @param  string  $baseId  wirksame Grundzuweisung, z. B. `transition.administration`
+     * @param  DateTimeImmutable  $until  Ende, höchstens das Ende der Grundzuweisung
+     * @return string ID des Antrags
+     *
+     * @throws AssignmentRefused
+     */
+    public static function requestSupplement(string $baseId, string $role, DateTimeImmutable $until, string $basis, string $grantor): string
+    {
+        self::assertWritable();
+        $base = self::find($baseId);
+        if ($base === null || ! SupplementaryRoles::is($role) || ! SupplementaryRoles::isBase($base->functionRole)) {
+            throw new AssignmentRefused([self::NOT_ALLOWED], StepReason::MissingRight);   // dieselbe Meldung, ob es die Zuweisung gibt oder nicht
+        }
+        $organizationId = strtolower($base->organizationId);
+
+        return self::request(new Assignment(Assignment::PERSON, $base->subject, $organizationId, $role, [], ['organization' => $organizationId, ...$base->scopes],
+            self::read(self::store(self::now())), $until, $basis), $grantor);
+    }
+
+    /**
+     * Zusatzrolle nur neben einer wirksamen Grundzuweisung, die mindestens so lange läuft, und an ein Konto mit zweitem
+     * Faktor (E133). Jede andere Rolle: ohne Wirkung.
+     *
+     * @throws AssignmentRefused
+     */
+    private static function assertSupported(Assignment $assignment): void
+    {
+        if (! SupplementaryRoles::is($assignment->functionRole)) {
+            return;
+        }
+        $organizationId = strtolower($assignment->organizationId);
+        if (! SupplementaryRoles::supported($assignment, self::effective($organizationId, $assignment->subject), $assignment->validUntil)) {
+            throw new AssignmentRefused(['Diese Zusatzrolle gibt es nur neben einer wirksamen Zuweisung der Grundrolle mit gleichem Geltungsbereich, die mindestens so lange läuft (E133).'], StepReason::Combination);
+        }
+        if (! SupplementaryRoles::hasSecondFactor($organizationId, $assignment->subject)) {
+            throw new AssignmentRefused(['Diese Zusatzrolle erhält nur ein Konto mit eingerichtetem zweitem Faktor (RS12 d).'], StepReason::SecondFactorMissing);
+        }
+    }
+
+    /**
+     * Zusatzrollen beenden, deren Grundzuweisung nicht mehr gilt: wirksame und gesperrte werden entzogen, offene Anträge
+     * abgelehnt (E133). Ruhende bleiben; sie kommen ohnehin nur als neuer Antrag zurück.
+     *
+     * @internal nach jedem Schritt an einer Grundrolle, bei Sperren ({@see AccessLocks}) und täglich mit `eduksx:zuweisungen-pruefen`
+     *
+     * @param  string|null  $organizationId  null = alle
+     * @param  string|null  $subject  null = alle Konten
+     * @return int Anzahl beendeter Zusatzrollen
+     */
+    public static function endUnsupported(?string $organizationId, ?string $subject, string $by): int
+    {
+        return DB::transaction(function () use ($organizationId, $subject, $by): int {
+            $rows = self::live()->whereIn('function_role', SupplementaryRoles::keys())->whereIn('state', [self::REQUESTED, self::ACTIVE, self::SUSPENDED])
+                ->when($organizationId !== null, fn (Builder $query): Builder => $query->where('organization_id', strtolower((string) $organizationId)))
+                ->when($subject !== null, fn (Builder $query): Builder => $query->where('subject', $subject))->orderBy('id')->lockForUpdate()->get();
+            $now = self::now();
+            $ended = 0;
+            foreach ($rows as $row) {
+                $assignment = self::assignment($row);
+                $organization = (string) $row->organization_id;
+                if (($assignment->validUntil !== null && $assignment->validUntil <= $now) || SupplementaryRoles::supported($assignment, self::effective($organization, $assignment->subject))) {
+                    continue;
+                }
+                $open = $row->state === self::REQUESTED;
+                if (! $open) {
+                    AccessState::record($organization, AccessState::ASSIGNMENT, 'revoked', (string) $row->id);
+                }
+                DB::table(self::TABLE)->where('id', $row->id)->update([
+                    ...($open ? ['state' => self::REJECTED, 'decided_by_id' => $by, 'decided_at' => $now]
+                        : ['state' => self::REVOKED, 'ended_by_id' => $by, 'ended_at' => $now]),
+                    'updated_at' => $now, 'updated_by_id' => $by, 'lock_version' => (int) $row->lock_version + 1,
+                ]);
+                self::log($open ? 'access.assignment.rejected' : 'access.assignment.revoked', $organization, (string) $row->id, $by);
+                $ended++;
+            }
+
+            return $ended;
+        });
     }
 
     private static function isDelegation(string $id): bool
@@ -709,6 +804,10 @@ final class Assignments
             if (! in_array($action, ['access.assignment.revoked', 'access.assignment.rejected', 'access.assignment.suspended'], true)) {
                 LocalStanding::assertNotPaused();
             }
+            $base = SupplementaryRoles::isBase($row->function_role !== null ? (string) $row->function_role : null);
+            if ($base) {
+                self::endUnsupported((string) $row->organization_id, (string) $row->subject, self::SYSTEM);   // vor dem Aufheben oder Genehmigen: nichts lebt wieder auf
+            }
             $update = $step($row, self::assignment($row));
             $updated = DB::table(self::TABLE)->where('id', $row->id)->where('lock_version', $row->lock_version)->update([
                 ...$update,
@@ -720,6 +819,9 @@ final class Assignments
                 throw new AssignmentRefused(['Die Zuweisung wurde inzwischen geändert. Bitte neu laden.'], StepReason::Changed);
             }
             self::log($action, (string) $row->organization_id, (string) $row->id, $by);
+            if ($base) {
+                self::endUnsupported((string) $row->organization_id, (string) $row->subject, $by);
+            }
         });
     }
 
